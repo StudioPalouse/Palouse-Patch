@@ -42,7 +42,7 @@ export function Shell({ title, children }: { title: string; children: React.Reac
           <img src="/favicon.svg" alt="" className="h-9 w-9" />
           <span className="text-2xl font-semibold tracking-tight text-leaf-800">Patch</span>
         </div>
-        <div className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
+        <div className="rounded-lg border border-stone-200 bg-white p-6 shadow-xs">
           <h1 className="mb-5 text-lg font-semibold text-stone-900">{title}</h1>
           {children}
         </div>

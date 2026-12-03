@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
@@ -195,7 +196,7 @@ export function AiRequestsPage() {
         actions={<LinkButton to="/ai/requests/new">Request an AI tool</LinkButton>}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex rounded-md border border-stone-300 bg-white p-0.5 text-sm">
+        <div className="flex rounded-md border border-control-border bg-white p-0.5 text-sm">
           {tabs.map(([key, text]) => (
             <button
               key={key}
@@ -418,7 +419,7 @@ const stepDot: Record<string, string> = {
   approved: "bg-leaf-600 border-leaf-600",
   active: "bg-white border-sky-500 ring-4 ring-sky-100",
   rejected: "bg-red-600 border-red-600",
-  waiting: "bg-white border-stone-300",
+  waiting: "bg-white border-control-border",
 };
 
 function DecisionPanel({ request }: { request: AiRequestDetail }) {
@@ -604,7 +605,20 @@ export function AiRequestDetailPage() {
                     {s.status === "active" ? "In review" : label(s.status)} · {label(s.rule).toLowerCase()}
                   </div>
                   <div className="mt-1 text-xs text-stone-600">
-                    {s.reviewers.map((rv) => (s.approvedBy.includes(rv.userId) ? `${rv.name} ✓` : rv.name)).join(", ") || "No reviewers"}
+                    {s.reviewers.length
+                      ? s.reviewers.map((rv, i) => (
+                          <span key={rv.userId}>
+                            {i > 0 && ", "}
+                            {rv.name}
+                            {s.approvedBy.includes(rv.userId) && (
+                              <>
+                                <Check aria-hidden className="ml-0.5 inline h-3.5 w-3.5 align-[-2px] text-leaf-700" />
+                                <span className="sr-only"> (approved)</span>
+                              </>
+                            )}
+                          </span>
+                        ))
+                      : "No reviewers"}
                   </div>
                 </div>
               </li>
