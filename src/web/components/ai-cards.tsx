@@ -1,14 +1,33 @@
-import { X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AI_CAPABILITY_STATUSES, REVIEW_RULES, RISK_TIERS, ROLLOUT_STATUSES, label } from "../../shared/domain.ts";
 import { api, type AiDetails, type CouncilStage } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { percent } from "../lib/format.ts";
 import { AdoptionBar, RiskBadge, useMe } from "../pages/ai.tsx";
-import { Badge, Button, Card, EnumSelect, ErrorBanner, Field, Input, Select, TextLink, Textarea } from "./ui.tsx";
+import { Badge, Button, Card, EnumSelect, ErrorBanner, Field, FormActions, Input, Reveal, Select, TextLink, Textarea } from "./ui.tsx";
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+/** A section heading inside a card, with an optional control (Edit/Done) on the right. */
+function SectionTitle({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="mt-6 mb-2 flex min-h-8 items-center justify-between gap-3">
+      <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{title}</h3>
+      {children && <div className="flex items-center gap-3">{children}</div>}
+    </div>
+  );
+}
+
+/** Switches a list between reading and editing its rows. */
+function EditToggle({ editing, onChange, what }: { editing: boolean; onChange: (v: boolean) => void; what: string }) {
+  return (
+    <Button variant="ghost" aria-pressed={editing} aria-label={editing ? `Done editing ${what}` : `Edit ${what}`} onClick={() => onChange(!editing)}>
+      {editing ? "Done" : "Edit"}
+    </Button>
+  );
+}
 
 function ProfileForm({ systemId, profile, onDone }: { systemId: string; profile: AiDetails["profile"]; onDone: () => void }) {
   const qc = useQueryClient();
@@ -76,6 +95,9 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
   const canGovern = me.data?.isCouncil || me.data?.role === "admin" || me.data?.role === "owner";
   const details = useQuery({ queryKey: ["system-ai", systemId], queryFn: () => api.get<AiDetails>(`/systems/${systemId}/ai`) });
   const [editing, setEditing] = useState(false);
+  const [editCaps, setEditCaps] = useState(false);
+  const [editUsage, setEditUsage] = useState(false);
+  const [editRollout, setEditRollout] = useState(false);
   const [cap, setCap] = useState({ name: "", status: "approved" });
   const [usage, setUsage] = useState({ recordedOn: today(), activeUsers: "", licensedSeats: "" });
   const done = () => qc.invalidateQueries();
@@ -176,7 +198,9 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
         </div>
       )}
 
-      <h3 className="mt-6 mb-2 text-xs font-semibold tracking-wide text-stone-500 uppercase">Capabilities</h3>
+      <SectionTitle title="Capabilities">
+        {canGovern && d.capabilities.length > 0 && <EditToggle editing={editCaps} onChange={setEditCaps} what="capabilities" />}
+      </SectionTitle>
       {d.capabilities.length === 0 ? (
         <p className="text-sm text-stone-500">No capabilities recorded.</p>
       ) : (
@@ -192,7 +216,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
                   </div>
                 )}
               </div>
-              {canGovern ? (
+              {canGovern && editCaps ? (
                 <div className="flex shrink-0 items-center gap-1">
                   <div className="w-32">
                     <EnumSelect aria-label={`Ruling for ${c.name}`} values={AI_CAPABILITY_STATUSES} value={c.status} onChange={(status) => setCapStatus.mutate({ ...c, status })} />
@@ -209,27 +233,42 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
         </ul>
       )}
       {canGovern && (
-        <form
-          className="mt-2 flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (cap.name.trim()) addCap.mutate();
-          }}
-        >
-          <Input aria-label="New capability" value={cap.name} onChange={(e) => setCap({ ...cap, name: e.target.value })} placeholder="Add a capability, e.g. Code completion" className="min-w-48 flex-1" />
-          <div className="w-36">
-            <EnumSelect aria-label="Ruling for the new capability" values={AI_CAPABILITY_STATUSES} value={cap.status} onChange={(status) => setCap({ ...cap, status })} />
-          </div>
-          <Button type="submit" variant="secondary" disabled={addCap.isPending}>
-            Add
-          </Button>
-        </form>
+        <div className="mt-3">
+          <Reveal label="Add a capability">
+            {(close) => (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (cap.name.trim()) addCap.mutate(undefined, { onSuccess: close });
+                }}
+              >
+                <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
+                  <Field label="Capability" hint="e.g. Code completion">
+                    <Input required value={cap.name} onChange={(e) => setCap({ ...cap, name: e.target.value })} />
+                  </Field>
+                  <Field label="Ruling">
+                    <EnumSelect values={AI_CAPABILITY_STATUSES} value={cap.status} onChange={(status) => setCap({ ...cap, status })} />
+                  </Field>
+                </div>
+                <FormActions
+                  label="Add capability"
+                  saving={addCap.isPending}
+                  onCancel={() => {
+                    setCap({ name: "", status: "approved" });
+                    close();
+                  }}
+                />
+              </form>
+            )}
+          </Reveal>
+        </div>
       )}
 
-      <h3 className="mt-6 mb-2 flex items-center justify-between text-xs font-semibold tracking-wide text-stone-500 uppercase">
-        <span>Usage</span>
+      <SectionTitle title="Usage">
         <AdoptionBar rate={d.adoptionRate} />
-      </h3>
+        {d.usage.length > 0 && <EditToggle editing={editUsage} onChange={setEditUsage} what="usage records" />}
+      </SectionTitle>
       {history.length > 0 && (
         <div className="mb-3">
           <div className="flex h-24 items-end gap-1" role="img" aria-label="Chart of active users and seats over time. Each record is listed below.">
@@ -264,38 +303,55 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
               <span className="tabular-nums">
                 {u.activeUsers} active{u.licensedSeats ? ` / ${u.licensedSeats} seats (${percent(u.activeUsers / u.licensedSeats)})` : ""}
               </span>
-              <Button variant="ghost" aria-label="Delete usage record" onClick={() => removeUsage.mutate(u.id)}>
-                <X aria-hidden className="h-4 w-4" />
-              </Button>
+              {editUsage ? (
+                <Button variant="ghost" aria-label={`Delete the ${u.recordedOn} usage record`} onClick={() => removeUsage.mutate(u.id)}>
+                  <X aria-hidden className="h-4 w-4" />
+                </Button>
+              ) : (
+                <span />
+              )}
             </li>
           ))}
         </ul>
       )}
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (usage.activeUsers !== "") record.mutate();
-        }}
-      >
-        <Field label="Date">
-          <Input type="date" required value={usage.recordedOn} onChange={(e) => setUsage({ ...usage, recordedOn: e.target.value })} />
-        </Field>
-        <Field label="Active users">
-          <Input type="number" min={0} required value={usage.activeUsers} onChange={(e) => setUsage({ ...usage, activeUsers: e.target.value })} className="w-28" />
-        </Field>
-        <Field label="Seats">
-          <Input type="number" min={0} value={usage.licensedSeats} onChange={(e) => setUsage({ ...usage, licensedSeats: e.target.value })} className="w-28" />
-        </Field>
-        <Button type="submit" variant="secondary" disabled={record.isPending}>
-          Record usage
-        </Button>
-      </form>
-      <p className="mt-1 text-xs text-stone-500">
-        Automate this with <code>POST /api/v1/systems/{systemId}/ai/usage</code> and an API token.
-      </p>
+      <Reveal label="Record usage">
+        {(close) => (
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (usage.activeUsers !== "") record.mutate(undefined, { onSuccess: close });
+            }}
+          >
+            <div className="flex flex-wrap gap-3">
+              <Field label="Date">
+                <Input type="date" required value={usage.recordedOn} onChange={(e) => setUsage({ ...usage, recordedOn: e.target.value })} />
+              </Field>
+              <Field label="Active users">
+                <Input type="number" min={0} required value={usage.activeUsers} onChange={(e) => setUsage({ ...usage, activeUsers: e.target.value })} className="w-28" />
+              </Field>
+              <Field label="Seats">
+                <Input type="number" min={0} value={usage.licensedSeats} onChange={(e) => setUsage({ ...usage, licensedSeats: e.target.value })} className="w-28" />
+              </Field>
+            </div>
+            <p className="text-xs text-stone-500">
+              Automate this with <code>POST /api/v1/systems/{systemId}/ai/usage</code> and an API token.
+            </p>
+            <FormActions
+              label="Record usage"
+              saving={record.isPending}
+              onCancel={() => {
+                setUsage({ recordedOn: today(), activeUsers: "", licensedSeats: "" });
+                close();
+              }}
+            />
+          </form>
+        )}
+      </Reveal>
 
-      <h3 className="mt-6 mb-2 text-xs font-semibold tracking-wide text-stone-500 uppercase">Team rollout</h3>
+      <SectionTitle title="Team rollout">
+        {d.rollouts.length > 0 && <EditToggle editing={editRollout} onChange={setEditRollout} what="team rollout" />}
+      </SectionTitle>
       {d.rollouts.length === 0 ? (
         <p className="text-sm text-stone-500">
           Add <TextLink to="/teams">teams</TextLink> to track rollout by team.
@@ -305,9 +361,13 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
           {d.rollouts.map((r) => (
             <li key={r.teamId} className="flex items-center justify-between gap-3 py-1.5 text-sm">
               <span className="text-stone-800">{r.teamName}</span>
-              <div className="w-36">
-                <EnumSelect aria-label={`Rollout status for ${r.teamName}`} values={ROLLOUT_STATUSES} value={r.status} onChange={(status) => rollout.mutate({ teamId: r.teamId, status })} />
-              </div>
+              {editRollout ? (
+                <div className="w-36">
+                  <EnumSelect aria-label={`Rollout status for ${r.teamName}`} values={ROLLOUT_STATUSES} value={r.status} onChange={(status) => rollout.mutate({ teamId: r.teamId, status })} />
+                </div>
+              ) : (
+                <Badge value={r.status} />
+              )}
             </li>
           ))}
         </ul>
@@ -454,11 +514,11 @@ export function AiCouncilCard() {
               </div>
               {isAdmin && (
                 <div className="flex shrink-0 items-center">
-                  <Button variant="ghost" aria-label="Move up" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)}>
-                    ↑
+                  <Button variant="ghost" aria-label={`Move ${s.name} up`} disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)}>
+                    <ArrowUp aria-hidden className="h-4 w-4" />
                   </Button>
-                  <Button variant="ghost" aria-label="Move down" disabled={i === list.length - 1 || reorder.isPending} onClick={() => move(i, 1)}>
-                    ↓
+                  <Button variant="ghost" aria-label={`Move ${s.name} down`} disabled={i === list.length - 1 || reorder.isPending} onClick={() => move(i, 1)}>
+                    <ArrowDown aria-hidden className="h-4 w-4" />
                   </Button>
                   <Button variant="ghost" onClick={() => setEditing(s.id)}>
                     Edit
