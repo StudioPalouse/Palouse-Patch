@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Card, ErrorBanner, Field, Input, PageHeader, Select } from "../components/ui.tsx";
+import { Button, Card, ErrorBanner, Field, FormActions, Input, PageHeader, Reveal, Select } from "../components/ui.tsx";
 import { api, type ApiToken } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { AiCouncilCard } from "../components/ai-cards.tsx";
+import { useNewPassword } from "../components/new-password.tsx";
 import { timeAgo } from "../lib/format.ts";
 
 function TokensCard() {
@@ -41,24 +42,8 @@ function TokensCard() {
           <code className="mt-2 block break-all rounded bg-white px-2 py-1 text-xs">{created}</code>
         </div>
       )}
-      <form
-        className="mb-4 flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim()) create.mutate();
-        }}
-      >
-        <Input aria-label="Token name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Token name, e.g. CMDB sync" className="max-w-xs" />
-        <Select value={scope} onChange={(e) => setScope(e.target.value as "read" | "write")} aria-label="Access" className="w-auto">
-          <option value="read">Read only</option>
-          <option value="write">Read and write</option>
-        </Select>
-        <Button type="submit" variant="secondary" disabled={!name.trim() || create.isPending}>
-          Create token
-        </Button>
-      </form>
       {active.length > 0 && (
-        <ul className="divide-y divide-stone-100">
+        <ul className="mb-4 divide-y divide-stone-100">
           {active.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
               <div>
@@ -75,6 +60,38 @@ function TokensCard() {
           ))}
         </ul>
       )}
+      <Reveal label="Create a token">
+        {(close) => (
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (name.trim()) create.mutate(undefined, { onSuccess: close });
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+              <Field label="Name" hint="What will use it, e.g. CMDB sync">
+                <Input required value={name} onChange={(e) => setName(e.target.value)} />
+              </Field>
+              <Field label="Access">
+                <Select value={scope} onChange={(e) => setScope(e.target.value as "read" | "write")}>
+                  <option value="read">Read only</option>
+                  <option value="write">Read and write</option>
+                </Select>
+              </Field>
+            </div>
+            <FormActions
+              label="Create token"
+              saving={create.isPending}
+              onCancel={() => {
+                setName("");
+                setScope("read");
+                close();
+              }}
+            />
+          </form>
+        )}
+      </Reveal>
     </Card>
   );
 }
@@ -82,25 +99,29 @@ function TokensCard() {
 function AccountCard() {
   const session = authClient.useSession();
   const config = useQuery({ queryKey: ["config"], queryFn: () => fetch("/api/config").then((r) => r.json()) });
-  const [pw, setPw] = useState({ current: "", next: "" });
+  const [current, setCurrent] = useState("");
+  const newPassword = useNewPassword();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"change" | "reset" | null>(null);
   const email = session.data?.user.email;
 
-  async function changePassword(e: React.FormEvent) {
+  async function changePassword(e: React.FormEvent, close: () => void) {
     e.preventDefault();
+    if (!newPassword.check()) return;
     setBusy("change");
     setError(null);
     setMessage(null);
     const { error } = await authClient.changePassword({
-      currentPassword: pw.current,
-      newPassword: pw.next,
+      currentPassword: current,
+      newPassword: newPassword.password,
       revokeOtherSessions: true,
     });
     setBusy(null);
     if (error) return setError(error.message ?? "Could not change password");
-    setPw({ current: "", next: "" });
+    setCurrent("");
+    newPassword.reset();
+    close();
     setMessage("Password changed. You've been signed out on other devices.");
   }
 
@@ -131,30 +152,26 @@ function AccountCard() {
         <div>
           <ErrorBanner error={error} />
           {message && <p className="mb-3 text-sm text-leaf-800">{message}</p>}
-          <form onSubmit={changePassword} className="space-y-3">
-            <Field label="Current password">
-              <Input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={pw.current}
-                onChange={(e) => setPw({ ...pw, current: e.target.value })}
-              />
-            </Field>
-            <Field label="New password" hint="At least 10 characters">
-              <Input
-                type="password"
-                required
-                minLength={10}
-                autoComplete="new-password"
-                value={pw.next}
-                onChange={(e) => setPw({ ...pw, next: e.target.value })}
-              />
-            </Field>
-            <Button type="submit" disabled={busy !== null}>
-              {busy === "change" ? "Saving…" : "Change password"}
-            </Button>
-          </form>
+          <Reveal label="Change password">
+            {(close) => (
+              <form onSubmit={(e) => changePassword(e, close)} className="space-y-3">
+                <Field label="Current password">
+                  <Input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+                </Field>
+                {newPassword.fields("New password")}
+                <FormActions
+                  label="Change password"
+                  saving={busy === "change"}
+                  onCancel={() => {
+                    setCurrent("");
+                    newPassword.reset();
+                    setError(null);
+                    close();
+                  }}
+                />
+              </form>
+            )}
+          </Reveal>
           {config.data?.mailEnabled && (
             <p className="mt-4 border-t border-stone-100 pt-4 text-sm text-stone-500">
               Don't know your current password?{" "}
@@ -193,7 +210,7 @@ function MembersCard() {
     onError: (e) => setError(e.message),
   });
 
-  async function invite(e: React.FormEvent) {
+  async function invite(e: React.FormEvent, close: () => void) {
     e.preventDefault();
     setError(null);
     setMessage(null);
@@ -205,6 +222,7 @@ function MembersCard() {
         : `Invitation created for ${email}. Email delivery is not configured; ask them to sign up with this address and open /accept-invitation from the server log.`,
     );
     setEmail("");
+    close();
     org.refetch();
   }
 
@@ -237,16 +255,23 @@ function MembersCard() {
       </ul>
       <ErrorBanner error={error} />
       {message && <p className="mb-3 text-sm text-leaf-800">{message}</p>}
-      <form onSubmit={invite} className="flex gap-2">
-        <Field label="Invite by email">
-          <div className="flex gap-2">
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="max-w-xs" />
-            <Button type="submit" variant="secondary">
-              Invite
-            </Button>
-          </div>
-        </Field>
-      </form>
+      <Reveal label="Invite a member">
+        {(close) => (
+          <form onSubmit={(e) => invite(e, close)} className="space-y-3">
+            <Field label="Email" hint={config.data?.mailEnabled ? "They'll get an email with a link to join." : undefined}>
+              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <FormActions
+              label="Send invitation"
+              onCancel={() => {
+                setEmail("");
+                setError(null);
+                close();
+              }}
+            />
+          </form>
+        )}
+      </Reveal>
     </Card>
   );
 }

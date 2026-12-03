@@ -4,8 +4,9 @@ import {
   isValidElement,
   useEffect,
   useId,
-  type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
+  useRef,
+  useState,
+  type ComponentProps,
   type ReactElement,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -19,7 +20,7 @@ export function Button({
   variant = "primary",
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
+}: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
   return (
     <button
       {...props}
@@ -32,6 +33,57 @@ export function Button({
         className,
       )}
     />
+  );
+}
+
+/**
+ * Keeps an inline form out of sight until someone chooses to use it: a button
+ * ("Change password", "Invite a member") opens it, and focus moves to its first
+ * field. `children` gets a `close` function for Cancel and for after a
+ * successful save; Escape also closes it, and focus returns to the button.
+ */
+export function Reveal({
+  label: text,
+  variant = "secondary",
+  children,
+}: {
+  label: ReactNode;
+  variant?: "primary" | "secondary" | "ghost";
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) panelRef.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")?.focus();
+    else if (wasOpen.current) buttonRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  if (!open)
+    return (
+      <Button ref={buttonRef} type="button" variant={variant} aria-expanded={false} onClick={() => setOpen(true)}>
+        {text}
+      </Button>
+    );
+  return (
+    <div ref={panelRef} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      {children(() => setOpen(false))}
+    </div>
+  );
+}
+
+/** Save and Cancel for a revealed form. */
+export function FormActions({ saving, label: text, onCancel }: { saving?: boolean; label: string; onCancel: () => void }) {
+  return (
+    <div className="flex gap-2">
+      <Button type="submit" disabled={saving}>
+        {saving ? "Saving…" : text}
+      </Button>
+      <Button type="button" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
   );
 }
 
@@ -52,7 +104,7 @@ export function LinkButton({ to, children, variant = "primary" }: { to: string; 
 const fieldClass =
   "block w-full rounded-md border border-control-border bg-white px-3 py-2 text-sm shadow-xs placeholder:text-placeholder focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none";
 
-export const Input = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} className={cx(fieldClass, props.className)} />;
+export const Input = (props: ComponentProps<"input">) => <input {...props} className={cx(fieldClass, props.className)} />;
 export const Textarea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
   <textarea rows={3} {...props} className={cx(fieldClass, props.className)} />
 );

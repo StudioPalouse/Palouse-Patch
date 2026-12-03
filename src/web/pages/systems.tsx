@@ -14,10 +14,12 @@ import {
   ErrorBanner,
   ExternalLink,
   Field,
+  FormActions,
   Input,
   LinkButton,
   Loading,
   PageHeader,
+  Reveal,
   SearchInput,
   Select,
   Table,
@@ -101,6 +103,12 @@ function OwnersCard({ system }: { system: SystemDetail }) {
   const [newEmail, setNewEmail] = useState("");
   const people = useQuery({ queryKey: ["people", ""], queryFn: () => api.get<Person[]>("/people") });
   const creating = personId === NEW_PERSON;
+  const clear = () => {
+    setPersonId("");
+    setRole("business");
+    setNewName("");
+    setNewEmail("");
+  };
   const add = useMutation({
     mutationFn: async () => {
       // Someone who isn't in Patch yet can be named as an owner straight away.
@@ -108,9 +116,7 @@ function OwnersCard({ system }: { system: SystemDetail }) {
       await api.post(`/systems/${system.id}/owners`, { personId: id, role });
     },
     onSuccess: () => {
-      setPersonId("");
-      setNewName("");
-      setNewEmail("");
+      clear();
       qc.invalidateQueries();
     },
   });
@@ -142,37 +148,54 @@ function OwnersCard({ system }: { system: SystemDetail }) {
           ))}
         </ul>
       )}
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (creating ? newName.trim() : personId) add.mutate();
-        }}
-      >
-        <Select aria-label="Owner" value={personId} onChange={(e) => setPersonId(e.target.value)} className="min-w-40 flex-1">
-          <option value="">Choose a person…</option>
-          {people.data?.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-              {p.access === "member" ? "" : " (not in Patch)"}
-            </option>
-          ))}
-          <option value={NEW_PERSON}>+ Someone new…</option>
-        </Select>
-        <div className="w-44">
-          <EnumSelect aria-label="Owner role" values={OWNER_ROLES} value={role} onChange={setRole} />
-        </div>
-        {creating && (
-          <div className="flex w-full flex-wrap gap-2">
-            <Input autoFocus required aria-label="New person's name" placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="min-w-40 flex-1" />
-            <Input type="email" aria-label="New person's email (optional)" placeholder="Email (optional)" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="min-w-40 flex-1" />
-          </div>
+      <Reveal label="Add an owner">
+        {(close) => (
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (creating ? newName.trim() : personId) add.mutate(undefined, { onSuccess: close });
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+              <Field label="Person">
+                <Select required value={personId} onChange={(e) => setPersonId(e.target.value)}>
+                  <option value="">Choose a person…</option>
+                  {people.data?.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.access === "member" ? "" : " (not in Patch)"}
+                    </option>
+                  ))}
+                  <option value={NEW_PERSON}>+ Someone new…</option>
+                </Select>
+              </Field>
+              <Field label="Role">
+                <EnumSelect values={OWNER_ROLES} value={role} onChange={setRole} />
+              </Field>
+            </div>
+            {creating && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Name" hint="They'll be added to People. They don't need to join Patch to be an owner.">
+                  <Input autoFocus required value={newName} onChange={(e) => setNewName(e.target.value)} />
+                </Field>
+                <Field label="Email (optional)">
+                  <Input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+                </Field>
+              </div>
+            )}
+            <FormActions
+              label="Add owner"
+              saving={add.isPending}
+              onCancel={() => {
+                clear();
+                add.reset();
+                close();
+              }}
+            />
+          </form>
         )}
-        <Button type="submit" variant="secondary" disabled={(creating ? !newName.trim() : !personId) || add.isPending}>
-          Add owner
-        </Button>
-      </form>
-      {creating && <p className="mt-2 text-xs text-stone-500">They'll be added to People. They don't need to join Patch to be an owner; you can invite them later.</p>}
+      </Reveal>
     </Card>
   );
 }

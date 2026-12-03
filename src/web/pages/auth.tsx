@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useNewPassword } from "../components/new-password.tsx";
 import { Button, ErrorBanner, Field, Input } from "../components/ui.tsx";
 import { authClient, inOAuthFlow, oauthRedirect } from "../lib/auth.ts";
 import { slugify } from "../lib/format.ts";
@@ -101,7 +102,8 @@ export function SignInPage() {
 
 export function SignUpPage() {
   const config = useQuery({ queryKey: ["config"], queryFn: () => fetch("/api/config").then((r) => r.json()) });
-  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [form, setForm] = useState({ name: "", email: "" });
+  const newPassword = useNewPassword();
   // Invited people may use any address (the server checks the invitation).
   const workEmailOnly = !!config.data?.requireWorkEmail && !redirectTarget().startsWith("/accept-invitation/");
   const [error, setError] = useState<string | null>(null);
@@ -109,9 +111,10 @@ export function SignUpPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!newPassword.check()) return;
     setBusy(true);
     setError(null);
-    const { data, error } = await authClient.signUp.email(form);
+    const { data, error } = await authClient.signUp.email({ ...form, password: newPassword.password });
     setBusy(false);
     if (error) return setError(error.message ?? "Could not create account");
     window.location.href = oauthRedirect(data) ?? redirectTarget();
@@ -131,16 +134,7 @@ export function SignUpPage() {
         >
           <Input type="email" required autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </Field>
-        <Field label="Password" hint="At least 10 characters">
-          <Input
-            type="password"
-            required
-            minLength={10}
-            autoComplete="new-password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-          />
-        </Field>
+        {newPassword.fields()}
         <Button type="submit" disabled={busy} className="w-full">
           {busy ? "Creating…" : "Create account"}
         </Button>
@@ -240,17 +234,17 @@ export function ResetPasswordPage() {
   const params = new URLSearchParams(window.location.search);
   const token = params.get("token");
   const linkError = params.get("error");
-  const [password, setPassword] = useState("");
+  const newPassword = useNewPassword();
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || !newPassword.check()) return;
     setBusy(true);
     setError(null);
-    const { error } = await authClient.resetPassword({ newPassword: password, token });
+    const { error } = await authClient.resetPassword({ newPassword: newPassword.password, token });
     setBusy(false);
     if (error) return setError(error.message ?? "Could not reset password");
     setDone(true);
@@ -271,16 +265,7 @@ export function ResetPasswordPage() {
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <ErrorBanner error={error} />
-          <Field label="New password" hint="At least 10 characters">
-            <Input
-              type="password"
-              required
-              minLength={10}
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
+          {newPassword.fields("New password")}
           <Button type="submit" disabled={busy} className="w-full">
             {busy ? "Saving…" : "Set password"}
           </Button>
