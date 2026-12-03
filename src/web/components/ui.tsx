@@ -1,5 +1,16 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import { label } from "../../shared/domain.ts";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -47,13 +58,56 @@ export const Textarea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => 
 );
 export const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => <select {...props} className={cx(fieldClass, props.className)} />;
 
+/**
+ * A labelled control. The hint or error sits outside the label and is linked
+ * with aria-describedby, so screen readers read the name, then the help; an
+ * error also marks the control aria-invalid.
+ */
 export function Field({ label: text, error, hint, children }: { label: string; error?: string; hint?: string; children: ReactNode }) {
+  const id = useId();
+  const helpId = error || hint ? `${id}-help` : undefined;
+  const control = isValidElement(children)
+    ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+        "aria-describedby": helpId,
+        "aria-invalid": error ? true : undefined,
+      })
+    : children;
   return (
-    <label className="block space-y-1.5">
-      <span className="text-sm font-medium text-stone-700">{text}</span>
+    <div className="space-y-1.5">
+      <label className="block space-y-1.5">
+        <span className="text-sm font-medium text-stone-700">{text}</span>
+        {control}
+      </label>
+      {error ? (
+        <span id={helpId} className="block text-xs text-red-600">
+          {error}
+        </span>
+      ) : hint ? (
+        <span id={helpId} className="block text-xs text-stone-500">
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** A labelled group of checkboxes or radios: a fieldset, so each option keeps its own label. */
+export function FieldGroup({ label: text, error, hint, children }: { label: string; error?: string; hint?: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <fieldset className="space-y-1.5" aria-describedby={error || hint ? `${id}-help` : undefined}>
+      <legend className="mb-1.5 text-sm font-medium text-stone-700">{text}</legend>
       {children}
-      {error ? <span className="block text-xs text-red-600">{error}</span> : hint ? <span className="block text-xs text-stone-500">{hint}</span> : null}
-    </label>
+      {error ? (
+        <span id={`${id}-help`} className="block text-xs text-red-600">
+          {error}
+        </span>
+      ) : hint ? (
+        <span id={`${id}-help`} className="block text-xs text-stone-500">
+          {hint}
+        </span>
+      ) : null}
+    </fieldset>
   );
 }
 
@@ -64,15 +118,20 @@ export function EnumSelect({
   onChange,
   allowEmpty,
   emptyLabel = "None",
+  ...aria
 }: {
   values: readonly string[];
   value: string | null | undefined;
   onChange: (v: string) => void;
   allowEmpty?: boolean;
   emptyLabel?: string;
+  /** Needed when the select isn't inside a Field, e.g. a filter above a table. */
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }) {
   return (
-    <Select value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
+    <Select {...aria} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
       {allowEmpty && <option value="">{emptyLabel}</option>}
       {values.map((v) => (
         <option key={v} value={v}>
@@ -127,6 +186,10 @@ export function Badge({ value, children }: { value?: string; children?: ReactNod
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+  // Each page names the browser tab, which is also what screen readers announce on navigation.
+  useEffect(() => {
+    if (typeof title === "string") document.title = `${title} · Patch`;
+  }, [title]);
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
@@ -169,7 +232,7 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
         <thead className="bg-stone-50">
           <tr>
             {head.map((h) => (
-              <th key={h} className="px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase">
+              <th key={h} scope="col" className="px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase">
                 {h}
               </th>
             ))}
@@ -213,7 +276,7 @@ export function DetailList({ items }: { items: [string, ReactNode][] }) {
       {items.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="text-xs font-medium tracking-wide text-stone-500 uppercase">{k}</dt>
-          <dd className="mt-1 text-sm break-words text-stone-800">{v ?? <span className="text-stone-400">Not set</span>}</dd>
+          <dd className="mt-1 text-sm break-words text-stone-800">{v ?? <span className="text-stone-500">Not set</span>}</dd>
         </div>
       ))}
     </dl>
@@ -223,21 +286,40 @@ export function DetailList({ items }: { items: [string, ReactNode][] }) {
 export function ErrorBanner({ error }: { error: unknown }) {
   if (!error) return null;
   const message = error instanceof Error ? error.message : String(error);
-  return <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{message}</div>;
+  return (
+    <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      {message}
+    </div>
+  );
 }
 
 export function Loading() {
-  return <div className="py-12 text-center text-sm text-stone-500">Loading…</div>;
+  return (
+    <div role="status" className="py-12 text-center text-sm text-stone-500">
+      Loading…
+    </div>
+  );
 }
 
 export function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  return <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="max-w-xs" />;
+  // The placeholder ("Filter systems…") doubles as the accessible name, since there's no visible label.
+  return (
+    <Input
+      type="search"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      aria-label={placeholder.replace(/…$/, "")}
+      className="max-w-xs"
+    />
+  );
 }
 
 export function ExternalLink({ href, children }: { href: string; children?: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noreferrer noopener" className="break-all text-leaf-700 underline-offset-2 hover:underline">
       {children ?? href}
+      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
 }

@@ -46,7 +46,7 @@ export function ArtifactsPage() {
       <div className="mb-4 flex flex-wrap gap-2">
         <SearchInput value={q} onChange={setQ} placeholder="Filter artifacts…" />
         <div className="w-40">
-          <EnumSelect values={ARTIFACT_TYPES} value={type} onChange={setType} allowEmpty emptyLabel="Any type" />
+          <EnumSelect aria-label="Type" values={ARTIFACT_TYPES} value={type} onChange={setType} allowEmpty emptyLabel="Any type" />
         </div>
       </div>
       {artifacts.isPending ? (

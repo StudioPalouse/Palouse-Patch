@@ -22,7 +22,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type AiRequest, type SearchHit } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { entityPath } from "../lib/format.ts";
@@ -96,7 +96,7 @@ function NavLink({ item, rail, badge, onNavigate }: { item: NavItem; rail: boole
       activeOptions={{ exact: !!item.exact }}
       onClick={onNavigate}
       title={rail ? (badge ? `${item.label} (${badge} waiting for your review)` : item.label) : undefined}
-      aria-label={rail ? item.label : undefined}
+      aria-label={rail ? (badge ? `${item.label}, ${badge} waiting for your review` : item.label) : undefined}
       className={`relative flex items-center gap-3 rounded-md py-2 text-sm font-medium text-stone-600 hover:bg-white/70 hover:text-stone-900 ${rail ? "justify-center px-0" : "px-3"}`}
       activeProps={{ className: "bg-white text-leaf-800! shadow-xs" }}
     >
@@ -108,6 +108,7 @@ function NavLink({ item, rail, badge, onNavigate }: { item: NavItem; rail: boole
         ) : (
           <span className="rounded-full bg-accent px-1.5 text-xs text-on-accent tabular-nums" title="Waiting for your review">
             {badge}
+            <span className="sr-only"> waiting for your review</span>
           </span>
         ))}
     </Link>
@@ -176,7 +177,7 @@ function Sidebar({
           </button>
         )}
         {onClose && (
-          <button className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800" onClick={onClose} aria-label="Close menu">
+          <button type="button" className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800" onClick={onClose} aria-label="Close menu">
             <X className="h-5 w-5" aria-hidden />
           </button>
         )}
@@ -193,7 +194,7 @@ function Sidebar({
                 ) : (
                   <button
                     type="button"
-                    className="group flex w-full items-center justify-between rounded px-3 py-1 text-xs font-semibold tracking-wide text-stone-400 uppercase hover:text-stone-600"
+                    className="group flex w-full items-center justify-between rounded px-3 py-1 text-xs font-semibold tracking-wide text-stone-500 uppercase hover:text-stone-600"
                     aria-expanded={open}
                     onClick={() => setClosed(open ? [...closed, group.id] : closed.filter((id) => id !== group.id))}
                   >
@@ -240,8 +241,27 @@ function GlobalSearch() {
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
+  const showing = open && debounced.trim().length > 1 && !!results.data;
+  const items = () => [...(ref.current?.querySelectorAll<HTMLButtonElement>("[data-search-hit]") ?? [])];
+  // Arrow keys move between the box and the results; Escape closes the list and returns to the box.
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === "Escape") {
+      setOpen(false);
+      ref.current?.querySelector("input")?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const list = items();
+    if (!list.length) return;
+    e.preventDefault();
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === "ArrowDown" ? Math.min(at + 1, list.length - 1) : at - 1;
+    if (next < 0) ref.current?.querySelector("input")?.focus();
+    else list[next]!.focus();
+  };
+
   return (
-    <div ref={ref} className="relative w-full max-w-md">
+    <div ref={ref} className="relative w-full max-w-md" role="search" onKeyDown={onKeyDown}>
       <input
         type="search"
         value={q}
@@ -250,24 +270,35 @@ function GlobalSearch() {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
+        aria-label="Search Patch"
+        aria-controls="global-search-results"
+        aria-expanded={showing}
         placeholder="Search systems, use cases, artifacts, people…"
         className="w-full rounded-md border border-control-border bg-white px-3 py-1.5 text-sm placeholder:text-placeholder focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none"
       />
-      {open && debounced.trim().length > 1 && results.data && (
-        <div className="absolute z-20 mt-1 max-h-96 w-full overflow-auto rounded-md border border-stone-200 bg-white py-1 shadow-lg">
-          {results.data.length === 0 && <div className="px-3 py-2 text-sm text-stone-500">No matches</div>}
-          {results.data.map((hit) => (
+      <span className="sr-only" aria-live="polite">
+        {showing ? (results.data!.length ? `${results.data!.length} results. Use the down arrow to reach them.` : "No matches") : ""}
+      </span>
+      {showing && (
+        <div
+          id="global-search-results"
+          className="absolute z-20 mt-1 max-h-96 w-full overflow-auto rounded-md border border-stone-200 bg-white py-1 shadow-lg"
+        >
+          {results.data!.length === 0 && <div className="px-3 py-2 text-sm text-stone-500">No matches</div>}
+          {results.data!.map((hit) => (
             <button
+              type="button"
+              data-search-hit
               key={`${hit.type}-${hit.id}`}
               onClick={() => {
                 setOpen(false);
                 setQ("");
                 navigate({ to: entityPath(hit.type, hit.id) });
               }}
-              className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-leaf-50"
+              className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-leaf-50 focus:bg-leaf-50"
             >
               <span className="truncate font-medium text-stone-800">{hit.title}</span>
-              <span className="shrink-0 text-xs text-stone-400">
+              <span className="shrink-0 text-xs text-stone-500">
                 {hit.type.replace("_", " ")}
                 {hit.subtitle ? ` · ${label(hit.subtitle)}` : ""}
               </span>
@@ -285,17 +316,51 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [rail, setRail] = useStored("patch-nav-rail", false);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const path = useRouterState({ select: (s) => s.location.pathname });
 
-  // The mobile drawer closes on Escape and stops the page behind it scrolling.
+  // After navigating, move focus to the new page so keyboard and screen-reader
+  // users start at its content rather than wherever the old page left them.
+  const firstPath = useRef(path);
+  useEffect(() => {
+    if (path === firstPath.current) return;
+    firstPath.current = "";
+    mainRef.current?.focus({ preventScroll: true });
+  }, [path]);
+
+  // The mobile drawer is a modal: focus moves into it, Tab stays inside, Escape
+  // closes it, focus returns to the menu button, and the page behind can't scroll.
   useEffect(() => {
     if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    const drawer = drawerRef.current;
+    const focusable = () =>
+      [...(drawer?.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input, select, textarea") ?? [])].filter((el) => el.offsetParent !== null);
+    focusable()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return setMenuOpen(false);
+      if (e.key !== "Tab") return;
+      const els = focusable();
+      if (!els.length) return;
+      const first = els[0]!;
+      const last = els[els.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const opener = menuButtonRef.current;
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
+      opener?.focus({ preventScroll: true });
     };
   }, [menuOpen]);
   const awaiting = useQuery({
@@ -320,14 +385,20 @@ export function AppLayout() {
   };
   return (
     <div className="min-h-screen lg:flex">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-stone-900 focus:shadow-lg"
+      >
+        Skip to content
+      </a>
       <aside
         className={`sticky top-0 hidden h-screen shrink-0 border-r border-stone-200 bg-soil-100 transition-[width] duration-200 lg:block ${rail ? "w-16" : "w-60"}`}
       >
         <Sidebar rail={rail} orgName={org.data?.name} awaiting={awaitingCount} onToggleRail={() => setRail(!rail)} />
       </aside>
       {menuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" onClick={() => setMenuOpen(false)} />
+        <div ref={drawerRef} className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" onClick={() => setMenuOpen(false)} aria-hidden />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-stone-200 bg-soil-100 shadow-xl">
             <Sidebar
               rail={false}
@@ -365,6 +436,8 @@ export function AppLayout() {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-stone-200 bg-soil-50/90 px-4 py-3 backdrop-blur sm:px-6">
           <button
+            ref={menuButtonRef}
+            type="button"
             className="relative -ml-1 rounded-md p-1.5 text-stone-600 hover:bg-stone-100 lg:hidden"
             onClick={() => setMenuOpen(true)}
             aria-label="Open menu"
@@ -384,12 +457,12 @@ export function AppLayout() {
             <Link to="/settings" hash="account" className="text-stone-600 hover:text-stone-900 hover:underline" title="Your account">
               {session.data.user.name}
             </Link>
-            <button className="text-stone-500 hover:text-stone-800" onClick={signOut}>
+            <button type="button" className="text-stone-500 hover:text-stone-800" onClick={signOut}>
               Sign out
             </button>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 outline-none sm:px-6">
           <Outlet />
         </main>
       </div>

@@ -32,7 +32,7 @@ export function ActivityFeed({
               {e.summary}
             </Link>
           )}
-          <div className="text-xs text-stone-400">
+          <div className="text-xs text-stone-500">
             {e.actorLabel} · {timeAgo(e.createdAt)}
           </div>
         </li>
