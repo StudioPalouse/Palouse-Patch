@@ -48,7 +48,7 @@ export function RiskBadge({ tier }: { tier: string }) {
 }
 
 export function AdoptionBar({ rate }: { rate: number | null }) {
-  if (rate == null) return <span className="text-xs text-stone-400">No usage yet</span>;
+  if (rate == null) return <span className="text-xs text-stone-500">No usage yet</span>;
   return (
     <div className="flex items-center gap-2">
       <div className="h-1.5 w-20 overflow-hidden rounded-full bg-stone-200" role="img" aria-label={`${percent(rate)} adoption`}>
@@ -196,10 +196,12 @@ export function AiRequestsPage() {
         actions={<LinkButton to="/ai/requests/new">Request an AI tool</LinkButton>}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex rounded-md border border-control-border bg-white p-0.5 text-sm">
+        <div role="group" aria-label="Show" className="flex rounded-md border border-control-border bg-white p-0.5 text-sm">
           {tabs.map(([key, text]) => (
             <button
+              type="button"
               key={key}
+              aria-pressed={filter === key}
               onClick={() => setFilter(key)}
               className={`rounded px-3 py-1.5 ${filter === key ? "bg-accent text-on-accent" : "text-stone-600 hover:bg-stone-100"}`}
             >
@@ -209,7 +211,7 @@ export function AiRequestsPage() {
         </div>
         <SearchInput value={q} onChange={setQ} placeholder="Filter requests…" />
         <div className="w-48">
-          <EnumSelect values={AI_REQUEST_STATUSES} value={status} onChange={setStatus} allowEmpty emptyLabel="Any status" />
+          <EnumSelect aria-label="Status" values={AI_REQUEST_STATUSES} value={status} onChange={setStatus} allowEmpty emptyLabel="Any status" />
         </div>
       </div>
       {requests.isPending ? (
@@ -368,7 +370,8 @@ function AiRequestForm({ id, initial }: { id?: string; initial?: AiRequestDetail
           <div className="rounded-lg border border-stone-200 bg-white p-5">
             <h2 className="text-sm font-semibold text-stone-800">Risk questions</h2>
             <p className="mt-1 text-xs text-stone-500">Your answers set the risk tier, which decides which council stages review the request.</p>
-            <div className="mt-4 space-y-3">
+            <fieldset className="mt-4 space-y-3">
+              <legend className="sr-only">Risk questions</legend>
               {AI_RISK_QUESTIONS.map((q) => (
                 <label key={q.key} className="flex items-start gap-2 text-sm text-stone-700">
                   <input type="checkbox" className="mt-0.5 h-4 w-4 accent-leaf-700" checked={!!v[q.key]} onChange={(e) => f.set(q.key, e.target.checked)} />
@@ -378,7 +381,7 @@ function AiRequestForm({ id, initial }: { id?: string; initial?: AiRequestDetail
               <Field label="Does the vendor train its models on your data?">
                 <EnumSelect values={TRAINING_ANSWERS} value={v.trainsOnData} onChange={(t) => f.set("trainsOnData", t as RiskAnswers["trainsOnData"])} />
               </Field>
-            </div>
+            </fieldset>
           </div>
           <div className="rounded-lg border border-stone-200 bg-white p-5" aria-live="polite">
             <div className="flex items-center justify-between">
@@ -572,7 +575,7 @@ export function AiRequestDetailPage() {
                   <div className="text-stone-600">
                     <span className="font-medium text-stone-900">{e.actorLabel}</span> {eventText[e.type] ?? e.type}
                     {e.stepId && e.type !== "comment" && ` (${r.steps.find((s) => s.id === e.stepId)?.name ?? "removed stage"})`}{" "}
-                    <span className="text-xs text-stone-400">{timeAgo(e.createdAt)}</span>
+                    <span className="text-xs text-stone-500">{timeAgo(e.createdAt)}</span>
                   </div>
                   {e.comment && <p className="mt-1 whitespace-pre-wrap text-stone-800">{e.comment}</p>}
                   {e.conditions && <p className="mt-1 text-amber-800">Condition: {e.conditions}</p>}
@@ -586,7 +589,7 @@ export function AiRequestDetailPage() {
                 if (comment.trim()) addComment.mutate();
               }}
             >
-              <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Ask a question or add context…" />
+              <Input aria-label="Comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Ask a question or add context…" />
               <Button type="submit" variant="secondary" disabled={addComment.isPending}>
                 Comment
               </Button>

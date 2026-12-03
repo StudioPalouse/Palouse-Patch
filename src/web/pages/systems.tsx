@@ -49,7 +49,7 @@ export function SystemsPage() {
       <div className="mb-4 flex flex-wrap gap-2">
         <SearchInput value={q} onChange={setQ} placeholder="Filter systems…" />
         <div className="w-44">
-          <EnumSelect values={LIFECYCLES} value={lifecycle} onChange={setLifecycle} allowEmpty emptyLabel="Any lifecycle" />
+          <EnumSelect aria-label="Lifecycle" values={LIFECYCLES} value={lifecycle} onChange={setLifecycle} allowEmpty emptyLabel="Any lifecycle" />
         </div>
       </div>
       {systems.isPending ? (
@@ -149,7 +149,7 @@ function OwnersCard({ system }: { system: SystemDetail }) {
           if (creating ? newName.trim() : personId) add.mutate();
         }}
       >
-        <Select value={personId} onChange={(e) => setPersonId(e.target.value)} className="min-w-40 flex-1">
+        <Select aria-label="Owner" value={personId} onChange={(e) => setPersonId(e.target.value)} className="min-w-40 flex-1">
           <option value="">Choose a person…</option>
           {people.data?.map((p) => (
             <option key={p.id} value={p.id}>
@@ -160,12 +160,12 @@ function OwnersCard({ system }: { system: SystemDetail }) {
           <option value={NEW_PERSON}>+ Someone new…</option>
         </Select>
         <div className="w-44">
-          <EnumSelect values={OWNER_ROLES} value={role} onChange={setRole} />
+          <EnumSelect aria-label="Owner role" values={OWNER_ROLES} value={role} onChange={setRole} />
         </div>
         {creating && (
           <div className="flex w-full flex-wrap gap-2">
-            <Input autoFocus required placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="min-w-40 flex-1" />
-            <Input type="email" placeholder="Email (optional)" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="min-w-40 flex-1" />
+            <Input autoFocus required aria-label="New person's name" placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="min-w-40 flex-1" />
+            <Input type="email" aria-label="New person's email (optional)" placeholder="Email (optional)" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="min-w-40 flex-1" />
           </div>
         )}
         <Button type="submit" variant="secondary" disabled={(creating ? !newName.trim() : !personId) || add.isPending}>

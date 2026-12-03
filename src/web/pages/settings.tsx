@@ -48,7 +48,7 @@ function TokensCard() {
           if (name.trim()) create.mutate();
         }}
       >
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Token name, e.g. CMDB sync" className="max-w-xs" />
+        <Input aria-label="Token name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Token name, e.g. CMDB sync" className="max-w-xs" />
         <Select value={scope} onChange={(e) => setScope(e.target.value as "read" | "write")} aria-label="Access" className="w-auto">
           <option value="read">Read only</option>
           <option value="write">Read and write</option>

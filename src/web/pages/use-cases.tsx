@@ -12,6 +12,7 @@ import {
   EnumSelect,
   ErrorBanner,
   Field,
+  FieldGroup,
   Input,
   LinkButton,
   Loading,
@@ -46,7 +47,7 @@ export function UseCasesPage() {
       <div className="mb-4 flex flex-wrap gap-2">
         <SearchInput value={q} onChange={setQ} placeholder="Filter use cases…" />
         <div className="w-40">
-          <EnumSelect values={USE_CASE_STATUSES} value={status} onChange={setStatus} allowEmpty emptyLabel="Any status" />
+          <EnumSelect aria-label="Status" values={USE_CASE_STATUSES} value={status} onChange={setStatus} allowEmpty emptyLabel="Any status" />
         </div>
       </div>
       {useCases.isPending ? (
@@ -239,22 +240,22 @@ function UseCaseForm({ id, initial }: { id?: string; initial?: UseCase }) {
         <Field label="Business value" hint="Why it matters: time saved, risk reduced, revenue enabled">
           <Textarea value={f.values.businessValue} onChange={(e) => f.set("businessValue", e.target.value)} />
         </Field>
-        <Field label="Systems" error={f.fieldErrors.systemIds}>
+        <FieldGroup label="Systems" error={f.fieldErrors.systemIds}>
           <CheckList items={systems.data} selected={f.values.systemIds} onChange={(ids) => f.set("systemIds", ids)} render={(s) => s.name} empty="No systems yet." />
-        </Field>
-        <Field label="Artifacts" error={f.fieldErrors.artifactIds}>
+        </FieldGroup>
+        <FieldGroup label="Artifacts" error={f.fieldErrors.artifactIds}>
           <CheckList
             items={artifacts.data}
             selected={f.values.artifactIds}
             onChange={(ids) => f.set("artifactIds", ids)}
             render={(a) => (
               <span>
-                {a.name} <span className="text-xs text-stone-400">({a.systemName})</span>
+                {a.name} <span className="text-xs text-stone-500">({a.systemName})</span>
               </span>
             )}
             empty="No artifacts yet."
           />
-        </Field>
+        </FieldGroup>
         <div className="flex gap-2 pt-2">
           <Button type="submit" disabled={f.saving}>
             {f.saving ? "Saving…" : id ? "Save changes" : "Add use case"}

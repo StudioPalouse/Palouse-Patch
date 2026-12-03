@@ -195,7 +195,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
               {canGovern ? (
                 <div className="flex shrink-0 items-center gap-1">
                   <div className="w-32">
-                    <EnumSelect values={AI_CAPABILITY_STATUSES} value={c.status} onChange={(status) => setCapStatus.mutate({ ...c, status })} />
+                    <EnumSelect aria-label={`Ruling for ${c.name}`} values={AI_CAPABILITY_STATUSES} value={c.status} onChange={(status) => setCapStatus.mutate({ ...c, status })} />
                   </div>
                   <Button variant="ghost" aria-label={`Remove ${c.name}`} onClick={() => confirm(`Remove "${c.name}"?`) && removeCap.mutate(c.id)}>
                     <X aria-hidden className="h-4 w-4" />
@@ -216,9 +216,9 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
             if (cap.name.trim()) addCap.mutate();
           }}
         >
-          <Input value={cap.name} onChange={(e) => setCap({ ...cap, name: e.target.value })} placeholder="Add a capability, e.g. Code completion" className="min-w-48 flex-1" />
+          <Input aria-label="New capability" value={cap.name} onChange={(e) => setCap({ ...cap, name: e.target.value })} placeholder="Add a capability, e.g. Code completion" className="min-w-48 flex-1" />
           <div className="w-36">
-            <EnumSelect values={AI_CAPABILITY_STATUSES} value={cap.status} onChange={(status) => setCap({ ...cap, status })} />
+            <EnumSelect aria-label="Ruling for the new capability" values={AI_CAPABILITY_STATUSES} value={cap.status} onChange={(status) => setCap({ ...cap, status })} />
           </div>
           <Button type="submit" variant="secondary" disabled={addCap.isPending}>
             Add
@@ -232,7 +232,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
       </h3>
       {history.length > 0 && (
         <div className="mb-3">
-          <div className="flex h-24 items-end gap-1" role="img" aria-label="Active users over time">
+          <div className="flex h-24 items-end gap-1" role="img" aria-label="Chart of active users and seats over time. Each record is listed below.">
             {history.map((u) => (
               <div key={u.id} className="group relative flex-1" style={{ height: "100%" }}>
                 <div className="absolute bottom-0 w-full rounded-t bg-stone-200" style={{ height: `${((u.licensedSeats ?? u.activeUsers) / maxUsers) * 100}%` }} />
@@ -244,7 +244,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
               </div>
             ))}
           </div>
-          <div className="mt-1 flex justify-between text-[11px] text-stone-400">
+          <div className="mt-1 flex justify-between text-[11px] text-stone-500">
             <span>{history[0]!.recordedOn}</span>
             <span>
               <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-leaf-600" />
@@ -306,7 +306,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
             <li key={r.teamId} className="flex items-center justify-between gap-3 py-1.5 text-sm">
               <span className="text-stone-800">{r.teamName}</span>
               <div className="w-36">
-                <EnumSelect values={ROLLOUT_STATUSES} value={r.status} onChange={(status) => rollout.mutate({ teamId: r.teamId, status })} />
+                <EnumSelect aria-label={`Rollout status for ${r.teamName}`} values={ROLLOUT_STATUSES} value={r.status} onChange={(status) => rollout.mutate({ teamId: r.teamId, status })} />
               </div>
             </li>
           ))}
@@ -366,8 +366,8 @@ function StageForm({ initial, onSave, onCancel, saving, submitLabel }: { initial
       <Field label="Description">
         <Input value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} placeholder="What this stage checks" />
       </Field>
-      <div>
-        <div className="mb-1.5 text-sm font-medium text-stone-700">Reviewers</div>
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-medium text-stone-700">Reviewers</legend>
         <div className="max-h-40 space-y-1 overflow-auto rounded-md border border-stone-200 bg-white p-2">
           {org.data?.members.map((m) => (
             <label key={m.userId} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-stone-50">
@@ -379,11 +379,11 @@ function StageForm({ initial, onSave, onCancel, saving, submitLabel }: { initial
                   setV({ ...v, memberUserIds: e.target.checked ? [...v.memberUserIds, m.userId] : v.memberUserIds.filter((x) => x !== m.userId) })
                 }
               />
-              {m.user.name} <span className="text-xs text-stone-400">{m.user.email}</span>
+              {m.user.name} <span className="text-xs text-stone-500">{m.user.email}</span>
             </label>
           ))}
         </div>
-      </div>
+      </fieldset>
       <div className="flex gap-2">
         <Button type="submit" disabled={saving}>
           {submitLabel}
