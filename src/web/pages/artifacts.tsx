@@ -100,7 +100,7 @@ export function ArtifactDetailPage() {
         actions={
           <>
             {a.externalUrl && (
-              <a href={a.externalUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center rounded-md border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">
+              <a href={a.externalUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center rounded-md border border-control-border bg-white px-3.5 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">
                 Open in {a.systemName} ↗
               </a>
             )}

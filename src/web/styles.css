@@ -3,7 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --color-leaf-50: #f3f7ec;
   --color-leaf-100: #e3edd2;
   --color-leaf-200: #cfe3a8;
@@ -18,6 +18,10 @@
   --color-accent: #3f6b2a;
   --color-accent-hover: #2f5020;
   --color-on-accent: #ffffff;
+  /* Borders that mark a control's edge (fields, secondary buttons, checkboxes) need 3:1 against the surface. */
+  --color-control-border: #8a847e;
+  /* Placeholder text: 4.5:1 on white. */
+  --color-placeholder: #78716c;
 }
 
 /*
@@ -52,7 +56,10 @@ html.dark {
   --color-leaf-800: #b6dc99;
   --color-leaf-900: #cfeab9;
   --color-accent: #4c8034;
-  --color-accent-hover: #5b9440;
+  /* Hover darkens, as in light mode, so white text keeps 4.5:1. */
+  --color-accent-hover: #43742e;
+  --color-control-border: #77706a;
+  --color-placeholder: #968f89;
 
   --color-amber-50: #2b2416;
   --color-amber-100: #3a2e14;

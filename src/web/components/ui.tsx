@@ -15,7 +15,7 @@ export function Button({
       className={cx(
         "inline-flex items-center justify-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
         variant === "primary" && "bg-accent text-on-accent hover:bg-accent-hover",
-        variant === "secondary" && "border border-stone-300 bg-white text-stone-700 hover:bg-stone-50",
+        variant === "secondary" && "border border-control-border bg-white text-stone-700 hover:bg-stone-50",
         variant === "danger" && "border border-red-200 bg-white text-red-700 hover:bg-red-50",
         variant === "ghost" && "text-stone-600 hover:bg-stone-100",
         className,
@@ -30,7 +30,7 @@ export function LinkButton({ to, children, variant = "primary" }: { to: string; 
       to={to}
       className={cx(
         "inline-flex items-center justify-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition",
-        variant === "primary" ? "bg-accent text-on-accent hover:bg-accent-hover" : "border border-stone-300 bg-white text-stone-700 hover:bg-stone-50",
+        variant === "primary" ? "bg-accent text-on-accent hover:bg-accent-hover" : "border border-control-border bg-white text-stone-700 hover:bg-stone-50",
       )}
     >
       {children}
@@ -39,7 +39,7 @@ export function LinkButton({ to, children, variant = "primary" }: { to: string; 
 }
 
 const fieldClass =
-  "block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm shadow-xs placeholder:text-stone-400 focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none";
+  "block w-full rounded-md border border-control-border bg-white px-3 py-2 text-sm shadow-xs placeholder:text-placeholder focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none";
 
 export const Input = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} className={cx(fieldClass, props.className)} />;
 export const Textarea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => (

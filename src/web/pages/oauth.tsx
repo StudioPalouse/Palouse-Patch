@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, ErrorBanner, Field, Input, Loading } from "../components/ui.tsx";
@@ -175,14 +176,14 @@ export function OAuthConsentPage() {
         <ul className="space-y-1.5 text-sm text-stone-700">
           {shown.map((s) => (
             <li key={s} className="flex gap-2">
-              <span aria-hidden className="text-leaf-700">✓</span>
+              <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700" />
               {SCOPE_TEXT[s]}
             </li>
           ))}
         </ul>
         {canChooseWrite && (
           <label className="mt-3 flex items-start gap-2 rounded-lg border border-stone-200 p-3 text-sm text-stone-700">
-            <input type="checkbox" className="mt-0.5" checked={allowWrite} onChange={(e) => setAllowWrite(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-leaf-700" checked={allowWrite} onChange={(e) => setAllowWrite(e.target.checked)} />
             <span>
               Also allow changes
               <span className="block text-xs text-stone-500">Leave this off to connect read-only.</span>

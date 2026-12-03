@@ -251,7 +251,7 @@ function GlobalSearch() {
         }}
         onFocus={() => setOpen(true)}
         placeholder="Search systems, use cases, artifacts, people…"
-        className="w-full rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm placeholder:text-stone-400 focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none"
+        className="w-full rounded-md border border-control-border bg-white px-3 py-1.5 text-sm placeholder:text-placeholder focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none"
       />
       {open && debounced.trim().length > 1 && results.data && (
         <div className="absolute z-20 mt-1 max-h-96 w-full overflow-auto rounded-md border border-stone-200 bg-white py-1 shadow-lg">

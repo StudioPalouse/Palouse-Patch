@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AI_CAPABILITY_STATUSES, REVIEW_RULES, RISK_TIERS, ROLLOUT_STATUSES, label } from "../../shared/domain.ts";
@@ -197,7 +198,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
                     <EnumSelect values={AI_CAPABILITY_STATUSES} value={c.status} onChange={(status) => setCapStatus.mutate({ ...c, status })} />
                   </div>
                   <Button variant="ghost" aria-label={`Remove ${c.name}`} onClick={() => confirm(`Remove "${c.name}"?`) && removeCap.mutate(c.id)}>
-                    ✕
+                    <X aria-hidden className="h-4 w-4" />
                   </Button>
                 </div>
               ) : (
@@ -264,7 +265,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
                 {u.activeUsers} active{u.licensedSeats ? ` / ${u.licensedSeats} seats (${percent(u.activeUsers / u.licensedSeats)})` : ""}
               </span>
               <Button variant="ghost" aria-label="Delete usage record" onClick={() => removeUsage.mutate(u.id)}>
-                ✕
+                <X aria-hidden className="h-4 w-4" />
               </Button>
             </li>
           ))}
