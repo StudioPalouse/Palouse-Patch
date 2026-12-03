@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
 import * as aiInventory from "../src/core/ai-inventory.ts";
 import * as artifacts from "../src/core/artifacts.ts";
 import * as people from "../src/core/people.ts";
 import * as systems from "../src/core/systems.ts";
+import * as teams from "../src/core/teams.ts";
+import { listAudit } from "../src/core/audit.ts";
+import { setNotifier } from "../src/core/notify.ts";
+import { ctxFromOAuth } from "../src/core/tokens.ts";
+import { createMcpServer } from "../src/server/mcp.ts";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { db } from "../src/db/client.ts";
 import * as useCases from "../src/core/use-cases.ts";
 import { createApiToken } from "../src/core/tokens.ts";
 import type { Ctx } from "../src/core/context.ts";
@@ -177,5 +185,122 @@ describe("MCP server", () => {
     await seed(ctx);
     const { token } = await createApiToken(ctx, { name: "assistant", scope: "read" });
     expect((await callTool(token, "get_system", { system: "Power Platform" })).isError).toBe(false);
+  });
+});
+
+/** A low-risk request: every risk question answered no, vendor doesn't train on our data. */
+const noRisk = {
+  personalData: false,
+  confidentialData: false,
+  writeAccess: false,
+  autonomous: false,
+  customerFacing: false,
+  peopleDecisions: false,
+  trainsOnData: "no",
+};
+
+describe("MCP write tools", () => {
+  afterEach(() => setNotifier(async () => {}));
+
+  it("offers request_ai_tool only to callers who can write", async () => {
+    const ctx = await makeOrg();
+    const { token: read } = await createApiToken(ctx, { name: "r", scope: "read" });
+    const { token: write } = await createApiToken(ctx, { name: "w", scope: "write" });
+
+    const readTools = (await rpc(read, "tools/list")).body.result.tools.map((t: any) => t.name);
+    expect(readTools).not.toContain("request_ai_tool");
+    expect((await callTool(read, "request_ai_tool", { title: "X" })).isError).toBe(true);
+
+    const writeTools = (await rpc(write, "tools/list")).body.result.tools;
+    const req = writeTools.find((t: any) => t.name === "request_ai_tool");
+    expect(req.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    // Risk answers are required, so an assistant can't skip them and land in the low tier by default.
+    expect(req.inputSchema.required).toEqual(
+      expect.arrayContaining(["title", "capability", "businessCase", "personalData", "writeAccess", "peopleDecisions"]),
+    );
+  });
+
+  it("submits a request into council review, logged against the caller", async () => {
+    const ctx = await makeOrg();
+    const s = await seed(ctx);
+    const team = await teams.createTeam(ctx, { name: "Finance" });
+    const { token } = await createApiToken(ctx, { name: "assistant", scope: "write" });
+    const sent: string[] = [];
+    setNotifier(async (n) => void sent.push(n.subject));
+
+    const res = await callTool(token, "request_ai_tool", {
+      title: "Invoice summariser",
+      kind: "feature",
+      system: "ChatGPT",
+      team: "finance",
+      capability: "Summarise supplier invoices",
+      businessCase: "Saves the AP team an hour a day",
+      ...noRisk,
+      confidentialData: true,
+    });
+    expect(res.isError).toBe(false);
+    expect(res.data).toMatchObject({
+      title: "Invoice summariser",
+      kind: "feature",
+      status: "in_review",
+      riskTier: "medium",
+      riskReasons: ["Processes confidential data"],
+      system: { id: s.chatgpt.id, name: "ChatGPT Enterprise" },
+      team: { id: team.id, name: "Finance" },
+      // No council stages configured, so it falls back to admin approval.
+      waitingOn: { stage: "Admin approval" },
+      url: `http://localhost:3000/ai/requests/${res.data.id}`,
+    });
+    expect(sent).toEqual(["AI tool review: Invoice summariser (Admin approval)"]);
+
+    const events = await listAudit(ctx, { entityType: "ai_request", entityId: res.data.id });
+    expect(events).toEqual([
+      expect.objectContaining({ action: "create", actorType: "token", actorLabel: expect.stringContaining("(token: assistant)") }),
+    ]);
+  });
+
+  it("returns readable errors for missing answers and invalid combinations", async () => {
+    const ctx = await makeOrg();
+    await seed(ctx);
+    const { token } = await createApiToken(ctx, { name: "w", scope: "write" });
+    const base = { title: "Copilot agent", capability: "Triage tickets", businessCase: "Faster triage" };
+
+    const missing = await callTool(token, "request_ai_tool", base);
+    expect(missing.isError).toBe(true);
+    expect(missing.data).toMatch(/personalData/);
+
+    const noSystem = await callTool(token, "request_ai_tool", { ...base, ...noRisk, kind: "agent" });
+    expect(noSystem).toEqual({ isError: true, data: "systemId: Choose the system this runs in" });
+
+    const ambiguous = await callTool(token, "request_ai_tool", { ...base, ...noRisk, kind: "agent", system: "Power" });
+    expect(ambiguous.isError).toBe(true);
+    expect(ambiguous.data.matches).toHaveLength(2);
+  });
+
+  it("follows the OAuth grant: patch:write enables it, patch:read alone does not", async () => {
+    const owner = await makeOrg();
+    const connect = async (scopes: string[]) => {
+      const ctx = await ctxFromOAuth(db, { userId: owner.actor.userId, orgId: owner.orgId, clientId: "test-client", scopes });
+      const client = new Client({ name: "test", version: "1" });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await Promise.all([createMcpServer(ctx!).connect(a), client.connect(b)]);
+      return client;
+    };
+
+    const reader = await connect(["patch:read"]);
+    expect((await reader.listTools()).tools.map((t) => t.name)).not.toContain("request_ai_tool");
+    expect(reader.getInstructions()).toMatch(/read-only/);
+
+    const writer = await connect(["patch:read", "patch:write"]);
+    expect((await writer.listTools()).tools.map((t) => t.name)).toContain("request_ai_tool");
+    const res = await writer.callTool({
+      name: "request_ai_tool",
+      arguments: { title: "Meeting notes bot", capability: "Take notes", businessCase: "Fewer missed actions", ...noRisk },
+    });
+    expect(res.isError).toBeFalsy();
+    const data = JSON.parse((res.content as any)[0].text);
+    expect(data.riskTier).toBe("low");
+    const [event] = await listAudit(owner, { entityType: "ai_request", entityId: data.id });
+    expect(event).toMatchObject({ actorType: "oauth", actorLabel: expect.stringMatching(/\(via .+\)$/) });
   });
 });

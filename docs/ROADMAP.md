@@ -19,7 +19,7 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 ## Next
 
 1. **MCP server follow-ups.** Still to do:
-   - Write tools, starting with `request_ai_tool` (through the normal council review). They need an API token with write scope or an OAuth grant with `patch:write`.
+   - More write tools as needs come up. `request_ai_tool` is done.
    - A "Connected apps" list in Settings to see and disconnect OAuth clients (Better Auth's consent endpoints already exist). Until then, connections end when the refresh token expires (30 days) or the user leaves the org.
 2. **SSO**: OIDC and SAML.
 3. **CSV import and export** for systems, people and the AI inventory.

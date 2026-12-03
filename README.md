@@ -70,13 +70,15 @@ Patch serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/
 
 Tools: `search`, `list_systems`, `get_system`, `find_owner`, `list_use_cases`, `find_artifacts` and `list_ai_tools`. They accept a record's id or name, and every result links back to its page in Patch.
 
+Connections that may make changes also get `request_ai_tool`, which submits an AI tool request to the AI council exactly as the form in Patch does. The assistant has to answer each risk question, Patch computes the risk tier, the reviewers are notified, and the request is logged against you in the activity log. Read-only connections don't see this tool.
+
 **Sign in (OAuth 2.1).** Add `https://your-patch/mcp` as a remote MCP server in Claude, VS Code or any client that supports MCP authorization. The client opens Patch in your browser: you sign in, choose an organization if you belong to several, and approve the connection. It's read-only unless you tick "Also allow changes". A connection can only see the organization it was approved for, and stops working as soon as you leave that organization. Clients register through a client ID metadata document or dynamic client registration.
 
 ```bash
 claude mcp add --transport http patch https://your-patch/mcp
 ```
 
-**API token.** For clients without OAuth support, create a token in Settings (a **read-only** token is the right choice for assistants) and send it as a header:
+**API token.** For clients without OAuth support, create a token in Settings (a **read-only** token is the right choice for assistants unless you want them to submit AI tool requests) and send it as a header:
 
 ```bash
 claude mcp add --transport http patch https://your-patch/mcp --header "Authorization: Bearer $PATCH_TOKEN"
