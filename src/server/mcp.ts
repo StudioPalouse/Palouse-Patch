@@ -4,8 +4,10 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z, ZodError } from "zod";
 import { db } from "../db/client.ts";
 import * as aiInventory from "../core/ai-inventory.ts";
+import * as aiRequests from "../core/ai-requests.ts";
 import * as artifacts from "../core/artifacts.ts";
 import type { Ctx } from "../core/context.ts";
+import { requireWritable } from "../core/authz.ts";
 import { AppError, notFound } from "../core/errors.ts";
 import * as people from "../core/people.ts";
 import { search } from "../core/search.ts";
@@ -13,7 +15,16 @@ import * as systems from "../core/systems.ts";
 import * as teams from "../core/teams.ts";
 import { ctxFromApiToken, ctxFromOAuth, isApiToken } from "../core/tokens.ts";
 import * as useCases from "../core/use-cases.ts";
-import { ARTIFACT_STATUSES, ARTIFACT_TYPES, LIFECYCLES, USE_CASE_STATUSES } from "../shared/domain.ts";
+import {
+  AI_REQUEST_KINDS,
+  AI_RISK_QUESTIONS,
+  ARTIFACT_STATUSES,
+  ARTIFACT_TYPES,
+  LIFECYCLES,
+  TRAINING_ANSWERS,
+  USE_CASE_STATUSES,
+  type RiskQuestionKey,
+} from "../shared/domain.ts";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { auth, MCP_RESOURCE, mcpOAuthEnabled, ORG_CLAIM } from "./auth.ts";
 import { config } from "./config.ts";
@@ -33,6 +44,10 @@ import { config } from "./config.ts";
 
 const INSTRUCTIONS = `Patch is this organization's catalog of business systems and AI tools: which systems exist, who owns them, what the business uses them for (use cases), what has been built on them (artifacts such as flows, apps and agents), and the AI council's rulings on AI tools.
 Start with "search" when you only have a name or keyword. Tools accept a record's id or its name. Every record includes a "url" to its page in Patch; share it when you cite something.`;
+
+const WRITE_INSTRUCTIONS = `To ask for a new AI tool, an AI feature in an existing system, or an agent, use "request_ai_tool". It goes to the AI council for review, exactly like a request made in Patch. Check "list_ai_tools" first: the tool may already be approved. Ask the user each risk question rather than guessing, and confirm the details with them before submitting.`;
+
+const READ_ONLY_INSTRUCTIONS = `This connection is read-only. If the user wants to request an AI tool, tell them to submit it in Patch or reconnect and allow changes.`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const link = (path: string) => `${config.baseUrl}${path}`;
@@ -102,10 +117,13 @@ function tool<A>(fn: (args: A) => Promise<unknown>) {
 }
 
 const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
+/** Creates a record and starts a review; never changes or deletes existing data. */
+const additive = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const ref = (what: string) => z.string().min(1).describe(`The ${what}'s id or name`);
 
 export function createMcpServer(ctx: Ctx) {
-  const server = new McpServer({ name: "patch", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+  const instructions = [INSTRUCTIONS, ctx.readOnly ? READ_ONLY_INSTRUCTIONS : WRITE_INSTRUCTIONS].join("\n");
+  const server = new McpServer({ name: "patch", version: "0.1.0" }, { instructions });
 
   server.registerTool(
     "search",
@@ -280,7 +298,87 @@ export function createMcpServer(ctx: Ctx) {
     }),
   );
 
+  // Write tools are only offered to callers who may write: API tokens with
+  // write scope and OAuth grants that include patch:write.
+  if (!ctx.readOnly) registerWriteTools(server, ctx);
+
   return server;
+}
+
+/** The six yes/no risk questions, required so the risk tier is never computed from silent defaults. */
+const riskQuestions = Object.fromEntries(AI_RISK_QUESTIONS.map((q) => [q.key, z.boolean().describe(q.label)])) as Record<
+  RiskQuestionKey,
+  z.ZodBoolean
+>;
+
+type RequestArgs = {
+  title: string;
+  kind?: (typeof AI_REQUEST_KINDS)[number];
+  capability: string;
+  businessCase: string;
+  vendor?: string;
+  url?: string;
+  system?: string;
+  team?: string;
+  dataDescription?: string;
+  expectedUsers?: number;
+  estimatedCost?: string;
+  trainsOnData?: (typeof TRAINING_ANSWERS)[number];
+} & Record<RiskQuestionKey, boolean>;
+
+function registerWriteTools(server: McpServer, ctx: Ctx) {
+  server.registerTool(
+    "request_ai_tool",
+    {
+      title: "Request an AI tool",
+      description:
+        "Submit a request for a new AI tool, an AI feature in an existing system, or an agent. Patch computes the risk tier from the answers and sends the request through the AI council's review stages, notifying the reviewers. The request is made by, and logged against, the connected user. Returns the request with its risk tier, the review step it is waiting on and a link to follow it in Patch.",
+      inputSchema: {
+        title: z.string().min(1).max(200).describe("Short name for the request, usually the tool's name"),
+        kind: z
+          .enum(AI_REQUEST_KINDS)
+          .optional()
+          .describe('"new_tool" (default), "feature" (an AI feature in a system already in the catalog) or "agent". feature and agent need a system.'),
+        capability: z.string().min(1).max(300).describe("What it will be used for, in one line"),
+        businessCase: z.string().min(1).max(5000).describe("Why the business needs it and what it replaces or improves"),
+        vendor: z.string().max(200).optional(),
+        url: z.string().url().optional().describe("The vendor's or product's web page"),
+        system: ref("system it runs in").optional(),
+        team: ref("requesting team").optional(),
+        dataDescription: z.string().max(2000).optional().describe("What data it will see or process"),
+        expectedUsers: z.number().int().min(0).optional(),
+        estimatedCost: z.string().max(200).optional().describe('Free text, e.g. "$30 per user per month"'),
+        ...riskQuestions,
+        trainsOnData: z
+          .enum(TRAINING_ANSWERS)
+          .optional()
+          .describe('Does the vendor train its models on our data? "unknown" (default), "no" or "yes"'),
+      },
+      annotations: additive,
+    },
+    tool(async (a: RequestArgs) => {
+      requireWritable(ctx);
+      const systemId = a.system ? (await systemRef(ctx, a.system)).id : null;
+      const teamId = a.team ? (await teamRef(ctx, a.team)).id : null;
+      const { system, team, ...fields } = a;
+      const created = await aiRequests.createRequest(ctx, { ...fields, systemId, teamId });
+      const req = await aiRequests.getRequest(ctx, created.id);
+      const step = req.steps.find((s) => s.status === "active");
+      return {
+        id: req.id,
+        title: req.title,
+        kind: req.kind,
+        status: req.status,
+        riskTier: req.risk.tier,
+        riskReasons: req.risk.reasons,
+        system: req.systemId ? { id: req.systemId, name: req.systemName } : null,
+        team: req.teamId ? { id: req.teamId, name: req.teamName } : null,
+        waitingOn: step ? { stage: step.name, reviewers: step.reviewers.map((r) => r.name) } : null,
+        reviewStages: req.steps.map((s) => s.name),
+        url: link(`/ai/requests/${req.id}`),
+      };
+    }),
+  );
 }
 
 const jsonRpcError = (status: number, message: string, headers: Record<string, string> = {}) =>
