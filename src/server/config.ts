@@ -18,6 +18,10 @@ export const config = {
   resendApiKey: env.RESEND_API_KEY || undefined,
   mailFrom: env.MAIL_FROM || "Patch <patch@palouse.ai>",
   isProduction: env.NODE_ENV === "production",
+  /** Master admins who can always reach the admin center (comma-separated emails). More can be added there. */
+  platformAdminEmails: (env.PATCH_PLATFORM_ADMINS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
+  /** Host that serves the admin center, e.g. admin.patch.example.com. Unset: the admin center is at /admin on any host (development). */
+  adminHost: env.PATCH_ADMIN_HOST?.trim().toLowerCase() || undefined,
 };
 
 if (config.isProduction && (!config.authSecret || config.authSecret.length < 32)) {

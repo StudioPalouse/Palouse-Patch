@@ -15,6 +15,7 @@ import * as systems from "../core/systems.ts";
 import * as teams from "../core/teams.ts";
 import { ctxFromApiToken, ctxFromOAuth, isApiToken } from "../core/tokens.ts";
 import { isConnectionActive } from "../core/connected-apps.ts";
+import { isOrgSuspended, SUSPENDED_MESSAGE } from "../core/platform.ts";
 import * as useCases from "../core/use-cases.ts";
 import {
   AI_REQUEST_KINDS,
@@ -405,6 +406,7 @@ const jsonRpcError = (status: number, message: string, headers: Record<string, s
   });
 
 async function serve(req: Request, ctx: Ctx) {
+  if (await isOrgSuspended(db, ctx.orgId)) return jsonRpcError(403, SUSPENDED_MESSAGE);
   const server = createMcpServer(ctx);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);

@@ -22,6 +22,15 @@ Rotating `BETTER_AUTH_SECRET` signs everyone out, and also disconnects every MCP
 
 Email (password resets, organization invitations) goes through Resend, sending as `MAIL_FROM` (`patch@palouse.ai`). The `palouse.ai` domain is verified in Resend with DKIM at `resend._domainkey.palouse.ai` and SPF/MX on `send.palouse.ai`. Without `RESEND_API_KEY` the app logs emails instead of sending them, so `fly logs` shows the links. Failed sends are logged as `[mail] Resend rejected email`.
 
+## Admin center
+
+Master admins manage every organization at https://admin.patch.palouse.ai: list organizations with their counts and last activity, rename, suspend or reactivate, delete (typing the name to confirm), manage members, and look at an organization's catalog read-only. Everything they do or look at is logged in the admin center's Activity, and changes to an organization also appear in its own activity as "(Patch admin)".
+
+- `PATCH_PLATFORM_ADMINS` (secret, comma separated) names the master admins who are always allowed. Others are added in the admin center under Master admins. With it empty, the admin center is off (`/api/admin` answers 404).
+- `PATCH_ADMIN_HOST=admin.patch.palouse.ai` (in `fly.toml`) is the only host that serves the admin center; its `/` opens `/admin`. It needs its own DNS record pointing at the app and a Fly certificate (`fly certs add admin.patch.palouse.ai`). Better Auth trusts that origin, and sessions there are separate from patch.palouse.ai, so admins sign in again.
+- Master admins need a verified email address, because sign-up is open and anyone could otherwise register an admin's address first. The admin center sends the verification link (through Resend).
+- A suspended organization's members, API tokens and MCP connections all get 403 "This organization is suspended".
+
 ## Sign-up policy
 
 `PATCH_REQUIRE_WORK_EMAIL=true` (in `fly.toml`) refuses sign-ups from personal email providers; the list lives in `src/shared/email-domains.ts` and covers subdomains. Add more with `PATCH_BLOCKED_EMAIL_DOMAINS=example.com,other.net` (`fly secrets set` or `[env]`). Anyone with a pending, unexpired invitation can sign up from any address, so admins can still bring in contractors on personal email. `PATCH_ALLOW_SIGNUP=false` closes sign-ups entirely.

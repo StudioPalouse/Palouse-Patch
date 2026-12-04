@@ -12,6 +12,7 @@ import {
   SignUpPage,
 } from "./pages/auth.tsx";
 import { OAuthConsentPage, OAuthOrganizationPage } from "./pages/oauth.tsx";
+import { AdminActivityPage, AdminAdminsPage, AdminLayout, AdminOrgPage, AdminOrgsPage } from "./pages/admin.tsx";
 import { OverviewPage } from "./pages/overview.tsx";
 import { PeoplePage, PersonDetailPage, PersonFormPage } from "./pages/people.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
@@ -40,6 +41,9 @@ const acceptInvitation = createRoute({
 const oauthOrganization = createRoute({ getParentRoute: () => root, path: "/oauth/organization", component: OAuthOrganizationPage });
 const oauthConsent = createRoute({ getParentRoute: () => root, path: "/oauth/consent", component: OAuthConsentPage });
 const app = createRoute({ getParentRoute: () => root, id: "app", component: AppLayout });
+// The admin center (served on PATCH_ADMIN_HOST in production).
+const adminCenter = createRoute({ getParentRoute: () => root, path: "/admin", component: AdminLayout });
+const adminPage = (path: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => adminCenter, path, component });
 
 const page = (path: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => app, path, component });
 
@@ -52,6 +56,12 @@ const routeTree = root.addChildren([
   acceptInvitation,
   oauthOrganization,
   oauthConsent,
+  adminCenter.addChildren([
+    adminPage("/", AdminOrgsPage),
+    adminPage("/orgs/$id", AdminOrgPage),
+    adminPage("/admins", AdminAdminsPage),
+    adminPage("/activity", AdminActivityPage),
+  ]),
   app.addChildren([
     page("/", OverviewPage),
     page("/systems", SystemsPage),

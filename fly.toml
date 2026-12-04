@@ -13,6 +13,8 @@ primary_region = "sjc"
   MAIL_FROM = "Patch <patch@palouse.ai>"
   PATCH_AUTO_MIGRATE = "true"
   PATCH_REQUIRE_WORK_EMAIL = "true"
+  # The admin center; master admins come from the PATCH_PLATFORM_ADMINS secret.
+  PATCH_ADMIN_HOST = "admin.patch.palouse.ai"
 
 [http_service]
   internal_port = 8080
