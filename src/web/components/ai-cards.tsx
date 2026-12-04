@@ -91,9 +91,9 @@ function ProfileForm({ systemId, profile, onDone }: { systemId: string; profile:
 /** AI governance and adoption for one system. Shown on the system page. */
 export function AiSystemCard({ systemId }: { systemId: string }) {
   const qc = useQueryClient();
-  const me = useMe();
-  const canGovern = me.data?.isCouncil || me.data?.role === "admin" || me.data?.role === "owner";
   const details = useQuery({ queryKey: ["system-ai", systemId], queryFn: () => api.get<AiDetails>(`/systems/${systemId}/ai`) });
+  // Admins, the AI council and this system's owners.
+  const canGovern = !!details.data?.canEdit;
   const [editing, setEditing] = useState(false);
   const [editCaps, setEditCaps] = useState(false);
   const [editUsage, setEditUsage] = useState(false);
@@ -267,7 +267,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
 
       <SectionTitle title="Usage">
         <AdoptionBar rate={d.adoptionRate} />
-        {d.usage.length > 0 && <EditToggle editing={editUsage} onChange={setEditUsage} what="usage records" />}
+        {canGovern && d.usage.length > 0 && <EditToggle editing={editUsage} onChange={setEditUsage} what="usage records" />}
       </SectionTitle>
       {history.length > 0 && (
         <div className="mb-3">
@@ -314,7 +314,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
           ))}
         </ul>
       )}
-      <Reveal label="Record usage">
+      {canGovern && <Reveal label="Record usage">
         {(close) => (
           <form
             className="space-y-3"
@@ -347,10 +347,10 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
             />
           </form>
         )}
-      </Reveal>
+      </Reveal>}
 
       <SectionTitle title="Team rollout">
-        {d.rollouts.length > 0 && <EditToggle editing={editRollout} onChange={setEditRollout} what="team rollout" />}
+        {canGovern && d.rollouts.length > 0 && <EditToggle editing={editRollout} onChange={setEditRollout} what="team rollout" />}
       </SectionTitle>
       {d.rollouts.length === 0 ? (
         <p className="text-sm text-stone-500">
@@ -464,7 +464,7 @@ const tierText: Record<string, string> = { low: "every request", medium: "medium
 export function AiCouncilCard() {
   const qc = useQueryClient();
   const me = useMe();
-  const isAdmin = me.data?.role === "admin" || me.data?.role === "owner";
+  const isAdmin = !!me.data?.isAdmin;
   const stages = useQuery({ queryKey: ["ai-council"], queryFn: () => api.get<CouncilStage[]>("/ai/council") });
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);

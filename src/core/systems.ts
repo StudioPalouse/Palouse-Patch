@@ -10,10 +10,12 @@ import {
   type SystemSupportInput,
 } from "../shared/domain.ts";
 import { diff, recordAudit } from "./audit.ts";
+import { canEditSystem, isAdmin, requireAdmin, requireSystemEditor } from "./authz.ts";
 import type { Ctx } from "./context.ts";
 import { badRequest, forbidden, mapDbError, notFound } from "./errors.ts";
 import { personAccess } from "./people.ts";
 import { textSearch } from "./util.ts";
+import { visibleIn } from "./review.ts";
 
 const DUPLICATE = "A system with that name already exists";
 
@@ -87,13 +89,13 @@ export async function getSystem(ctx: Ctx, id: string) {
       .select({ useCase: useCases })
       .from(useCaseSystems)
       .innerJoin(useCases, eq(useCases.id, useCaseSystems.useCaseId))
-      .where(eq(useCaseSystems.systemId, id))
+      .where(and(eq(useCaseSystems.systemId, id), visibleIn(ctx, useCases)))
       .orderBy(asc(useCases.title)),
     ctx.db
       .select({ artifact: artifacts, ownerName: people.name })
       .from(artifacts)
       .leftJoin(people, eq(people.id, artifacts.ownerId))
-      .where(eq(artifacts.systemId, id))
+      .where(and(eq(artifacts.systemId, id), visibleIn(ctx, artifacts)))
       .orderBy(asc(artifacts.name)),
   ]);
   const supportTeam = system.supportTeamId
@@ -102,7 +104,9 @@ export async function getSystem(ctx: Ctx, id: string) {
   return {
     ...system,
     supportTeam,
-    canManageSupport: await canManageSupport(ctx, id),
+    /** Admins and this system's owners can change it; only admins can delete it. */
+    canEdit: await canEditSystem(ctx, id),
+    canDelete: isAdmin(ctx),
     owners,
     useCases: linkedUseCases.map((r) => r.useCase),
     artifacts: systemArtifacts.map((r) => ({ ...r.artifact, ownerName: r.ownerName })),
@@ -110,6 +114,7 @@ export async function getSystem(ctx: Ctx, id: string) {
 }
 
 export async function createSystem(ctx: Ctx, input: SystemInput) {
+  requireAdmin(ctx, "Only admins can add systems");
   const data = systemInput.parse(input);
   return ctx.db
     .transaction(async (tx) => {
@@ -133,6 +138,7 @@ export async function updateSystem(ctx: Ctx, id: string, input: SystemInput) {
         where: and(eq(systems.id, id), eq(systems.organizationId, ctx.orgId)),
       });
       if (!before) throw notFound("System");
+      await requireSystemEditor(ctx, id, tx);
       const [row] = await tx.update(systems).set(data).where(eq(systems.id, id)).returning();
       await recordAudit(tx, ctx, {
         action: "update",
@@ -147,6 +153,7 @@ export async function updateSystem(ctx: Ctx, id: string, input: SystemInput) {
 }
 
 export async function deleteSystem(ctx: Ctx, id: string) {
+  requireAdmin(ctx, "Only admins can delete systems");
   await ctx.db
     .transaction(async (tx) => {
       const [row] = await tx
@@ -176,6 +183,7 @@ export async function addSystemOwner(ctx: Ctx, systemId: string, input: SystemOw
         where: and(eq(systems.id, systemId), eq(systems.organizationId, ctx.orgId)),
       });
       if (!system) throw notFound("System");
+      await requireSystemEditor(ctx, systemId, tx);
       const person = await tx.query.people.findFirst({
         where: and(eq(people.id, data.personId), eq(people.organizationId, ctx.orgId)),
       });
@@ -198,6 +206,7 @@ export async function addSystemOwner(ctx: Ctx, systemId: string, input: SystemOw
 
 export async function removeSystemOwner(ctx: Ctx, systemId: string, ownershipId: string) {
   await ctx.db.transaction(async (tx) => {
+    await requireSystemEditor(ctx, systemId, tx);
     const [row] = await tx
       .delete(systemOwners)
       .where(
@@ -223,27 +232,6 @@ export async function removeSystemOwner(ctx: Ctx, systemId: string, ownershipId:
   });
 }
 
-/**
- * Org admins and owners can set a system's support route, and so can anyone
- * named as one of the system's owners (through their People record).
- */
-export async function canManageSupport(ctx: Ctx, systemId: string) {
-  if (ctx.role === "admin" || ctx.role === "owner") return true;
-  const [row] = await ctx.db
-    .select({ id: systemOwners.id })
-    .from(systemOwners)
-    .innerJoin(people, eq(people.id, systemOwners.personId))
-    .where(
-      and(
-        eq(systemOwners.systemId, systemId),
-        eq(systemOwners.organizationId, ctx.orgId),
-        eq(people.userId, ctx.actor.userId),
-      ),
-    )
-    .limit(1);
-  return !!row;
-}
-
 /** Set or remove where people go for help with a system: an email address or a request form. */
 export async function setSystemSupport(ctx: Ctx, id: string, input: SystemSupportInput) {
   const data = systemSupportInput.parse(input);
@@ -252,7 +240,7 @@ export async function setSystemSupport(ctx: Ctx, id: string, input: SystemSuppor
       where: and(eq(systems.id, id), eq(systems.organizationId, ctx.orgId)),
     });
     if (!before) throw notFound("System");
-    if (!(await canManageSupport(ctx, id))) {
+    if (!(await canEditSystem(ctx, id, tx))) {
       throw forbidden("Only admins and this system's owners can change how people get help with it");
     }
     if (data.supportTeamId) {

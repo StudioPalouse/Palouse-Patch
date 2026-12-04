@@ -2,9 +2,10 @@ import { and, asc, eq, or, sql } from "drizzle-orm";
 import { artifacts, invitation, member, people, systemOwners, systems, teams } from "../db/schema.ts";
 import { personInput, type PersonInput } from "../shared/domain.ts";
 import { diff, recordAudit } from "./audit.ts";
+import { isAdmin, ownedSystemIds, requireAdmin } from "./authz.ts";
 import type { DB } from "../db/client.ts";
 import type { Ctx, Tx } from "./context.ts";
-import { mapDbError, notFound } from "./errors.ts";
+import { forbidden, mapDbError, notFound } from "./errors.ts";
 import { assertInOrg, textSearch } from "./util.ts";
 
 const DUPLICATE = "A person with that email already exists";
@@ -98,6 +99,8 @@ export async function getPerson(ctx: Ctx, id: string) {
 }
 
 export async function createPerson(ctx: Ctx, input: PersonInput) {
+  // System owners can add someone new while naming them as an owner.
+  if (!isAdmin(ctx) && (await ownedSystemIds(ctx)).size === 0) throw forbidden("Only admins can add people");
   const data = personInput.parse(input);
   return ctx.db
     .transaction(async (tx) => {
@@ -115,6 +118,7 @@ export async function createPerson(ctx: Ctx, input: PersonInput) {
 }
 
 export async function updatePerson(ctx: Ctx, id: string, input: PersonInput) {
+  requireAdmin(ctx, "Only admins can change people");
   const data = personInput.parse(input);
   return ctx.db
     .transaction(async (tx) => {
@@ -137,6 +141,7 @@ export async function updatePerson(ctx: Ctx, id: string, input: PersonInput) {
 }
 
 export async function deletePerson(ctx: Ctx, id: string) {
+  requireAdmin(ctx, "Only admins can remove people");
   await ctx.db.transaction(async (tx) => {
     const [row] = await tx
       .delete(people)

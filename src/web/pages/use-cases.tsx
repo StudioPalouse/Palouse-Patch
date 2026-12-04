@@ -25,6 +25,7 @@ import {
   Textarea,
 } from "../components/ui.tsx";
 import { ActivityFeed } from "./activity.tsx";
+import { ReviewNotice, ReviewPanel, useApprovesDirectly } from "../components/review.tsx";
 import { api, qs, type Artifact, type System, type Team, type UseCase } from "../lib/api.ts";
 import { useDebounced, useDelete, useEntityForm } from "../lib/hooks.ts";
 
@@ -67,7 +68,7 @@ export function UseCasesPage() {
               <Td className="text-stone-600">{u.systems?.map((s) => s.name).join(", ") || "None"}</Td>
               <Td className="text-stone-600">{u.teamName ?? ""}</Td>
               <Td>
-                <Badge value={u.status} />
+                <Badge value={u.reviewStatus === "approved" ? u.status : u.reviewStatus} />
               </Td>
             </Row>
           ))}
@@ -84,23 +85,38 @@ export function UseCaseDetailPage() {
   if (uc.isPending) return <Loading />;
   if (uc.error) return <ErrorBanner error={uc.error} />;
   const u = uc.data;
+  // Authors withdraw their own submission before it's approved; reviewers delete.
+  const withdraw = !!u.isAuthor && u.reviewStatus !== "approved" && !u.canReview;
   return (
     <>
       <PageHeader
         title={u.title}
-        subtitle={<Badge value={u.status} />}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge value={u.status} />
+            {u.reviewStatus !== "approved" && <Badge value={u.reviewStatus} />}
+          </span>
+        }
         actions={
           <>
-            <LinkButton to={`/use-cases/${id}/edit`} variant="secondary">
-              Edit
-            </LinkButton>
-            <Button variant="danger" onClick={() => confirm(`Delete ${u.title}?`) && del.mutate()}>
-              Delete
-            </Button>
+            {u.canEdit && (
+              <LinkButton to={`/use-cases/${id}/edit`} variant="secondary">
+                Edit
+              </LinkButton>
+            )}
+            {u.canDelete && (
+              <Button
+                variant="danger"
+                onClick={() => confirm(!withdraw ? `Delete ${u.title}?` : `Withdraw ${u.title}? It will be deleted.`) && del.mutate()}
+              >
+                {withdraw ? "Withdraw" : "Delete"}
+              </Button>
+            )}
           </>
         }
       />
       <ErrorBanner error={del.error} />
+      <ReviewPanel kind="use case" record={u} path={`/use-cases/${id}`} editTo={`/use-cases/${id}/edit`} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title="Details">
@@ -211,9 +227,12 @@ function UseCaseForm({ id, initial }: { id?: string; initial?: UseCase }) {
       artifactIds: initial?.artifacts?.map((a) => a.id) ?? [],
     },
   });
+  const approvesDirectly = useApprovesDirectly(initial ? (initial.systems?.map((s) => s.id) ?? []) : f.values.systemIds);
+  // Authors who can't approve send new and declined submissions to review.
+  const needsReview = !approvesDirectly && (!initial || initial.reviewStatus !== "approved");
   return (
     <>
-      <PageHeader title={id ? `Edit ${initial?.title}` : "Add a use case"} />
+      <PageHeader title={id ? `Edit ${initial?.title}` : needsReview ? "Submit a use case" : "Add a use case"} />
       <form onSubmit={f.submit} className="max-w-2xl space-y-5 rounded-lg border border-stone-200 bg-white p-6">
         <ErrorBanner error={f.error} />
         <Field label="Title" error={f.fieldErrors.title}>
@@ -256,9 +275,10 @@ function UseCaseForm({ id, initial }: { id?: string; initial?: UseCase }) {
             empty="No artifacts yet."
           />
         </FieldGroup>
+        {needsReview && <ReviewNotice kind="use case" />}
         <div className="flex gap-2 pt-2">
           <Button type="submit" disabled={f.saving}>
-            {f.saving ? "Saving…" : id ? "Save changes" : "Add use case"}
+            {f.saving ? "Saving…" : needsReview ? (initial?.reviewStatus === "declined" ? "Resubmit for review" : id ? "Save changes" : "Submit for review") : id ? "Save changes" : "Add use case"}
           </Button>
           <Button type="button" variant="ghost" onClick={() => history.back()}>
             Cancel

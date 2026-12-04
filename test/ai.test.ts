@@ -17,7 +17,7 @@ import { createTeam } from "../src/core/teams.ts";
 import { db } from "../src/db/client.ts";
 import { member, user } from "../src/db/schema.ts";
 import { assessRisk } from "../src/shared/domain.ts";
-import { makeOrg } from "./helpers.ts";
+import { joinOrg, makeOrg, makeSystemOwner } from "./helpers.ts";
 
 let n = 0;
 async function addMember(owner: Ctx, role: "member" | "admin" = "member"): Promise<Ctx> {
@@ -165,7 +165,8 @@ describe("AI council review", () => {
 describe("AI inventory and adoption", () => {
   it("tracks capabilities, usage snapshots and team rollout", async () => {
     const owner = await makeOrg();
-    const memberCtx = await addMember(owner);
+    const memberCtx = await joinOrg(owner);
+    const someoneElse = await joinOrg(owner);
     const copilot = await createSystem(owner, { name: "M365 Copilot" });
     const sales = await createTeam(owner, { name: "Sales" });
     await createTeam(owner, { name: "Finance" });
@@ -176,7 +177,10 @@ describe("AI inventory and adoption", () => {
     await addCapability(owner, copilot.id, { name: "Chat in Teams" });
     await addCapability(owner, copilot.id, { name: "Agents with write access", status: "prohibited" });
 
-    // Any member (or an API token) can report usage and rollout.
+    // The system's owners can report usage and rollout; other users can't.
+    await makeSystemOwner(owner, copilot.id, memberCtx);
+    await expect(recordUsage(someoneElse, copilot.id, { recordedOn: "2026-10-01", activeUsers: 1 })).rejects.toMatchObject({ status: 403 });
+    await expect(setRollout(someoneElse, copilot.id, sales.id, { status: "adopted" })).rejects.toMatchObject({ status: 403 });
     await recordUsage(memberCtx, copilot.id, { recordedOn: "2026-10-01", activeUsers: 20, licensedSeats: 100 });
     await recordUsage(memberCtx, copilot.id, { recordedOn: "2026-11-01", activeUsers: 50, licensedSeats: 100 });
     await recordUsage(memberCtx, copilot.id, { recordedOn: "2026-11-01", activeUsers: 60, licensedSeats: 100 }); // same day replaces

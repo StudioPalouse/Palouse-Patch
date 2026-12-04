@@ -31,16 +31,17 @@ export function PeoplePage() {
   const [q, setQ] = useState("");
   const debounced = useDebounced(q);
   const people = useQuery({ queryKey: ["people", debounced], queryFn: () => api.get<Person[]>(`/people${qs({ q: debounced })}`) });
+  const isAdmin = !!useMe().data?.isAdmin;
   return (
     <>
-      <PageHeader title="People" subtitle="System owners, admins and champions. Anyone can be named here, whether or not they've joined Patch yet." actions={<LinkButton to="/people/new">Add person</LinkButton>} />
+      <PageHeader title="People" subtitle="System owners, admins and champions. Anyone can be named here, whether or not they've joined Patch yet." actions={isAdmin && <LinkButton to="/people/new">Add person</LinkButton>} />
       <div className="mb-4">
         <SearchInput value={q} onChange={setQ} placeholder="Filter people…" />
       </div>
       {people.isPending ? (
         <Loading />
       ) : people.data?.length === 0 ? (
-        <EmptyState title={q ? "No people match" : "No people yet"} action={!q && <LinkButton to="/people/new">Add a person</LinkButton>} />
+        <EmptyState title={q ? "No people match" : "No people yet"} action={isAdmin && !q && <LinkButton to="/people/new">Add a person</LinkButton>} />
       ) : (
         <Table head={["Name", "Title", "Team", "Email", "Patch access"]}>
           {people.data?.map((p) => (
@@ -66,6 +67,7 @@ export function PersonDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const person = useQuery({ queryKey: ["person", id], queryFn: () => api.get<PersonDetail>(`/people/${id}`) });
   const del = useDelete(`/people/${id}`, "/people");
+  const isAdmin = !!useMe().data?.isAdmin;
   if (person.isPending) return <Loading />;
   if (person.error) return <ErrorBanner error={person.error} />;
   const p = person.data;
@@ -75,7 +77,7 @@ export function PersonDetailPage() {
         title={p.name}
         subtitle={p.title}
         actions={
-          <>
+          isAdmin && <>
             <LinkButton to={`/people/${id}/edit`} variant="secondary">
               Edit
             </LinkButton>
@@ -146,7 +148,7 @@ function InvitePerson({ person }: { person: PersonDetail }) {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["person", person.id] }),
   });
-  const isAdmin = me.data?.role === "owner" || me.data?.role === "admin";
+  const isAdmin = !!me.data?.isAdmin;
   if (person.access !== "none") return null;
   return (
     <div className="mt-4 border-t border-stone-100 pt-4 text-sm text-stone-600">

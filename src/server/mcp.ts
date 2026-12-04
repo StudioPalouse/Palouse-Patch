@@ -46,7 +46,7 @@ import { config } from "./config.ts";
  */
 
 const INSTRUCTIONS = `Patch is this organization's catalog of business systems and AI tools: which systems exist, who owns them, what the business uses them for (use cases), what has been built on them (artifacts such as flows, apps and agents), and the AI council's rulings on AI tools.
-Start with "search" when you only have a name or keyword. Tools accept a record's id or its name. Every record includes a "url" to its page in Patch; share it when you cite something.`;
+Start with "search" when you only have a name or keyword. Tools accept a record's id or its name. Every record includes a "url" to its page in Patch; share it when you cite something. A use case or artifact whose "reviewStatus" is "pending" was submitted but not yet approved by an owner of its system; say so when you mention it.`;
 
 const WRITE_INSTRUCTIONS = `To ask for a new AI tool, an AI feature in an existing system, or an agent, use "request_ai_tool". It goes to the AI council for review, exactly like a request made in Patch. Check "list_ai_tools" first: the tool may already be approved. Ask the user each risk question rather than guessing, and confirm the details with them before submitting.`;
 
@@ -194,7 +194,7 @@ export function createMcpServer(ctx: Ctx) {
     },
     tool(async ({ system }: { system: string }) => {
       const full = await systems.getSystem(ctx, (await systemRef(ctx, system)).id);
-      const { owners, useCases: ucs, artifacts: arts, supportKind, supportContact, supportTeamId, supportTeam, canManageSupport, ...rest } = full;
+      const { owners, useCases: ucs, artifacts: arts, supportKind, supportContact, supportTeamId, supportTeam, canEdit, canDelete, ...rest } = full;
       return {
         ...slim(rest),
         url: link(`/systems/${rest.id}`),

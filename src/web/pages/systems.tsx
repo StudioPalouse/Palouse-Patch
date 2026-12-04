@@ -30,6 +30,7 @@ import {
 } from "../components/ui.tsx";
 import { ActivityFeed } from "./activity.tsx";
 import { AiSystemCard } from "../components/ai-cards.tsx";
+import { useMe } from "./ai.tsx";
 import { ApiError, api, qs, type Person, type System, type SystemDetail, type Team } from "../lib/api.ts";
 import { useDebounced, useDelete, useEntityForm } from "../lib/hooks.ts";
 
@@ -37,6 +38,7 @@ export function SystemsPage() {
   const [q, setQ] = useState("");
   const [lifecycle, setLifecycle] = useState("");
   const debounced = useDebounced(q);
+  const isAdmin = !!useMe().data?.isAdmin;
   const systems = useQuery({
     queryKey: ["systems", debounced, lifecycle],
     queryFn: () => api.get<System[]>(`/systems${qs({ q: debounced, lifecycle })}`),
@@ -47,7 +49,7 @@ export function SystemsPage() {
       <PageHeader
         title="Systems"
         subtitle="The tools and applications your organization runs on."
-        actions={<LinkButton to="/systems/new">Add system</LinkButton>}
+        actions={isAdmin && <LinkButton to="/systems/new">Add system</LinkButton>}
       />
       <div className="mb-4 flex flex-wrap gap-2">
         <SearchInput value={q} onChange={setQ} placeholder="Filter systems…" />
@@ -60,9 +62,11 @@ export function SystemsPage() {
       ) : systems.data?.length === 0 ? (
         <EmptyState
           title={q || lifecycle ? "No systems match" : "No systems yet"}
-          action={!q && !lifecycle && <LinkButton to="/systems/new">Add your first system</LinkButton>}
+          action={isAdmin && !q && !lifecycle && <LinkButton to="/systems/new">Add your first system</LinkButton>}
         >
-          Start with the tools people ask about most: your CRM, ERP, collaboration suite and automation platforms.
+          {isAdmin
+            ? "Start with the tools people ask about most: your CRM, ERP, collaboration suite and automation platforms."
+            : "An admin adds systems to Patch."}
         </EmptyState>
       ) : (
         <Table head={["Name", "Owners", "Lifecycle", "Criticality", "Use cases", "Artifacts"]}>
@@ -102,7 +106,7 @@ function OwnersCard({ system }: { system: SystemDetail }) {
   const [role, setRole] = useState<string>("business");
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
-  const people = useQuery({ queryKey: ["people", ""], queryFn: () => api.get<Person[]>("/people") });
+  const people = useQuery({ queryKey: ["people", ""], queryFn: () => api.get<Person[]>("/people"), enabled: system.canEdit });
   const creating = personId === NEW_PERSON;
   const clear = () => {
     setPersonId("");
@@ -130,7 +134,10 @@ function OwnersCard({ system }: { system: SystemDetail }) {
     <Card title="Owners">
       <ErrorBanner error={add.error ?? remove.error} />
       {system.owners.length === 0 ? (
-        <p className="mb-4 text-sm text-amber-700">Nobody owns this system yet. Add a business and a technical owner so people know who to ask.</p>
+        <p className="mb-4 text-sm text-amber-700">
+          Nobody owns this system yet.{" "}
+          {system.canEdit ? "Add a business and a technical owner so people know who to ask." : "An admin can name its owners."}
+        </p>
       ) : (
         <ul className="mb-4 divide-y divide-stone-100">
           {system.owners.map((o) => (
@@ -142,14 +149,16 @@ function OwnersCard({ system }: { system: SystemDetail }) {
                 </div>
                 <div className="text-xs text-stone-500">{label(o.role)}</div>
               </div>
-              <Button variant="ghost" onClick={() => remove.mutate(o.id)} disabled={remove.isPending}>
-                Remove
-              </Button>
+              {system.canEdit && (
+                <Button variant="ghost" onClick={() => remove.mutate(o.id)} disabled={remove.isPending}>
+                  Remove
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <Reveal label="Add an owner">
+      {system.canEdit && <Reveal label="Add an owner">
         {(close) => (
           <form
             className="space-y-3"
@@ -196,7 +205,7 @@ function OwnersCard({ system }: { system: SystemDetail }) {
             />
           </form>
         )}
-      </Reveal>
+      </Reveal>}
     </Card>
   );
 }
@@ -224,7 +233,7 @@ function SupportCard({ system }: { system: SystemDetail }) {
   const [kind, setKind] = useState<SupportKind>(system.supportKind ?? "email");
   const [contact, setContact] = useState(system.supportContact ?? "");
   const [teamId, setTeamId] = useState(system.supportTeamId ?? "");
-  const teams = useQuery({ queryKey: ["teams", ""], queryFn: () => api.get<Team[]>("/teams"), enabled: system.canManageSupport });
+  const teams = useQuery({ queryKey: ["teams", ""], queryFn: () => api.get<Team[]>("/teams"), enabled: system.canEdit });
   const reset = () => {
     setKind(system.supportKind ?? "email");
     setContact(system.supportContact ?? "");
@@ -325,12 +334,12 @@ function SupportCard({ system }: { system: SystemDetail }) {
       ) : (
         <p className="mb-4 text-sm text-amber-700">
           No support route yet.{" "}
-          {system.canManageSupport
+          {system.canEdit
             ? "Add a help address or a request form so people know where to go when something breaks."
             : "An admin or one of this system's owners can add one."}
         </p>
       )}
-      {system.canManageSupport && <Reveal label={configured ? "Change" : "Set up support"}>{form}</Reveal>}
+      {system.canEdit && <Reveal label={configured ? "Change" : "Set up support"}>{form}</Reveal>}
     </Card>
   );
 }
@@ -358,12 +367,16 @@ export function SystemDetailPage() {
         actions={
           <>
             <GetHelpButton system={s} />
-            <LinkButton to={`/systems/${id}/edit`} variant="secondary">
-              Edit
-            </LinkButton>
-            <Button variant="danger" onClick={() => confirm(`Delete ${s.name}?`) && del.mutate()}>
-              Delete
-            </Button>
+            {s.canEdit && (
+              <LinkButton to={`/systems/${id}/edit`} variant="secondary">
+                Edit
+              </LinkButton>
+            )}
+            {s.canDelete && (
+              <Button variant="danger" onClick={() => confirm(`Delete ${s.name}?`) && del.mutate()}>
+                Delete
+              </Button>
+            )}
           </>
         }
       />
@@ -390,7 +403,7 @@ export function SystemDetailPage() {
                 {s.useCases.map((u) => (
                   <li key={u.id} className="flex items-center justify-between py-2">
                     <TextLink to={`/use-cases/${u.id}`}>{u.title}</TextLink>
-                    <Badge value={u.status} />
+                    <Badge value={u.reviewStatus === "approved" ? u.status : u.reviewStatus} />
                   </li>
                 ))}
               </ul>
@@ -411,7 +424,7 @@ export function SystemDetailPage() {
                           {a.ownerName ? ` · ${a.ownerName}` : ""}
                         </div>
                       </div>
-                      <Badge value={a.status} />
+                      <Badge value={a.reviewStatus === "approved" ? a.status : a.reviewStatus} />
                     </li>
                   ))}
                 </ul>

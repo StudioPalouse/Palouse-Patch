@@ -9,7 +9,7 @@ import {
   type AiProfileInput,
   type UsageSnapshotInput,
 } from "../shared/domain.ts";
-import { requireCouncilOrAdmin } from "./ai-council.ts";
+import { canEditAi, requireAiEditor } from "./ai-council.ts";
 import { diff, recordAudit } from "./audit.ts";
 import type { Ctx, Tx } from "./context.ts";
 import { badRequest, notFound } from "./errors.ts";
@@ -135,6 +135,7 @@ export async function getAiDetails(ctx: Ctx, systemId: string) {
   ]);
   const latest = usage[0];
   return {
+    canEdit: await canEditAi(ctx, systemId),
     profile: profile ?? null,
     capabilities,
     usage,
@@ -149,7 +150,7 @@ export async function getAiDetails(ctx: Ctx, systemId: string) {
 
 /** Add a system to the AI inventory, or update its governance details. */
 export async function saveAiProfile(ctx: Ctx, systemId: string, input: AiProfileInput) {
-  await requireCouncilOrAdmin(ctx);
+  await requireAiEditor(ctx, systemId);
   const data = aiProfileInput.parse(input);
   return ctx.db.transaction(async (tx) => {
     const system = await loadSystem(tx, ctx, systemId);
@@ -177,7 +178,7 @@ export async function saveAiProfile(ctx: Ctx, systemId: string, input: AiProfile
 }
 
 export async function removeAiProfile(ctx: Ctx, systemId: string) {
-  await requireCouncilOrAdmin(ctx);
+  await requireAiEditor(ctx, systemId);
   await ctx.db.transaction(async (tx) => {
     const system = await loadSystem(tx, ctx, systemId);
     const [row] = await tx.delete(aiProfiles).where(eq(aiProfiles.systemId, systemId)).returning();
@@ -187,7 +188,7 @@ export async function removeAiProfile(ctx: Ctx, systemId: string) {
 }
 
 export async function addCapability(ctx: Ctx, systemId: string, input: AiCapabilityInput) {
-  await requireCouncilOrAdmin(ctx);
+  await requireAiEditor(ctx, systemId);
   const data = aiCapabilityInput.parse(input);
   return ctx.db.transaction(async (tx) => {
     const system = await loadSystem(tx, ctx, systemId);
@@ -204,7 +205,7 @@ export async function addCapability(ctx: Ctx, systemId: string, input: AiCapabil
 }
 
 export async function updateCapability(ctx: Ctx, systemId: string, capabilityId: string, input: AiCapabilityInput) {
-  await requireCouncilOrAdmin(ctx);
+  await requireAiEditor(ctx, systemId);
   const data = aiCapabilityInput.parse(input);
   return ctx.db.transaction(async (tx) => {
     const system = await loadSystem(tx, ctx, systemId);
@@ -226,7 +227,7 @@ export async function updateCapability(ctx: Ctx, systemId: string, capabilityId:
 }
 
 export async function deleteCapability(ctx: Ctx, systemId: string, capabilityId: string) {
-  await requireCouncilOrAdmin(ctx);
+  await requireAiEditor(ctx, systemId);
   await ctx.db.transaction(async (tx) => {
     const system = await loadSystem(tx, ctx, systemId);
     const [row] = await tx
@@ -240,6 +241,7 @@ export async function deleteCapability(ctx: Ctx, systemId: string, capabilityId:
 
 /** Record usage for a day (replaces an earlier figure for the same day). Open to all members and API tokens. */
 export async function recordUsage(ctx: Ctx, systemId: string, input: UsageSnapshotInput) {
+  await requireAiEditor(ctx, systemId);
   const data = usageSnapshotInput.parse(input);
   return ctx.db.transaction(async (tx) => {
     const system = await loadSystem(tx, ctx, systemId);
@@ -263,6 +265,7 @@ export async function recordUsage(ctx: Ctx, systemId: string, input: UsageSnapsh
 }
 
 export async function deleteUsage(ctx: Ctx, systemId: string, snapshotId: string) {
+  await requireAiEditor(ctx, systemId);
   await ctx.db.transaction(async (tx) => {
     await loadSystem(tx, ctx, systemId);
     const [row] = await tx
@@ -274,6 +277,7 @@ export async function deleteUsage(ctx: Ctx, systemId: string, snapshotId: string
 }
 
 export async function setRollout(ctx: Ctx, systemId: string, teamId: string, input: { status: string }) {
+  await requireAiEditor(ctx, systemId);
   const { status } = rolloutInput.parse(input);
   return ctx.db.transaction(async (tx) => {
     const system = await loadSystem(tx, ctx, systemId);

@@ -160,6 +160,15 @@ export function supportHref(system: { name: string; supportKind: string | null; 
   return system.supportContact;
 }
 
+/** Use cases and artifacts from people who can't approve them wait for an owner or admin. */
+export const REVIEW_STATUSES = ["pending", "approved", "declined"] as const;
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+export const reviewDecisionInput = z.object({
+  decision: z.enum(["approve", "decline"]),
+  note: optionalText(2000),
+});
+export type ReviewDecisionInput = z.input<typeof reviewDecisionInput>;
+
 export const systemOwnerInput = z.object({
   personId: z.string().min(1),
   role: z.enum(OWNER_ROLES),
@@ -226,6 +235,8 @@ Object.assign(LABELS, {
   in_review: "In review",
   changes_requested: "Changes requested",
   approved: "Approved",
+  pending: "Pending review",
+  declined: "Declined",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
   waiting: "Waiting",

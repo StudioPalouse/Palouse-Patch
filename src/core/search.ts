@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { artifacts, people, systems, useCases } from "../db/schema.ts";
 import type { Ctx } from "./context.ts";
 import { textSearch } from "./util.ts";
+import { visibleIn } from "./review.ts";
 
 export type SearchHit = {
   type: "system" | "use_case" | "artifact" | "person";
@@ -26,14 +27,14 @@ export async function search(ctx: Ctx, q: string, limit = 10): Promise<SearchHit
     ctx.db
       .select({ id: useCases.id, title: useCases.title, subtitle: useCases.status })
       .from(useCases)
-      .where(and(eq(useCases.organizationId, ctx.orgId), textSearch(q, useCases.title, useCases.description, useCases.businessValue)))
+      .where(and(eq(useCases.organizationId, ctx.orgId), visibleIn(ctx, useCases), textSearch(q, useCases.title, useCases.description, useCases.businessValue)))
       .orderBy(asc(useCases.title))
       .limit(limit),
     ctx.db
       .select({ id: artifacts.id, title: artifacts.name, subtitle: systems.name })
       .from(artifacts)
       .innerJoin(systems, eq(systems.id, artifacts.systemId))
-      .where(and(eq(artifacts.organizationId, ctx.orgId), textSearch(q, artifacts.name, artifacts.description, artifacts.externalId)))
+      .where(and(eq(artifacts.organizationId, ctx.orgId), visibleIn(ctx, artifacts), textSearch(q, artifacts.name, artifacts.description, artifacts.externalId)))
       .orderBy(asc(artifacts.name))
       .limit(limit),
     ctx.db

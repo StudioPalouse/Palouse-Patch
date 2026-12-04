@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, max } from "drizzle-orm";
 import { aiReviewStageMembers, aiReviewStages, member, user } from "../db/schema.ts";
 import { aiReviewStageInput, type AiReviewStageInput } from "../shared/domain.ts";
 import { diff, recordAudit } from "./audit.ts";
-import { requireRole } from "./authz.ts";
+import { canEditSystem, requireRole } from "./authz.ts";
 import type { Ctx, Tx } from "./context.ts";
 import { badRequest, forbidden, notFound } from "./errors.ts";
 
@@ -63,11 +63,16 @@ export async function isCouncilMember(db: DbLike, orgId: string, userId: string)
   return !!row;
 }
 
-/** Governance records (AI profiles, capability rulings) are for the council and admins. */
-export async function requireCouncilOrAdmin(ctx: Ctx) {
-  if (ctx.role === "admin" || ctx.role === "owner") return;
-  if (!(await isCouncilMember(ctx.db, ctx.orgId, ctx.actor.userId)))
-    throw forbidden("Only AI council members and admins can do that");
+/**
+ * A system's AI governance data (profile, capability rulings, usage, team
+ * rollout) is for admins, the AI council, and that system's owners.
+ */
+export async function canEditAi(ctx: Ctx, systemId: string) {
+  return (await canEditSystem(ctx, systemId)) || (await isCouncilMember(ctx.db, ctx.orgId, ctx.actor.userId));
+}
+
+export async function requireAiEditor(ctx: Ctx, systemId: string) {
+  if (!(await canEditAi(ctx, systemId))) throw forbidden("Only admins, the AI council and this system's owners can do that");
 }
 
 export async function createStage(ctx: Ctx, input: AiReviewStageInput) {
