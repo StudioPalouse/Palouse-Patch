@@ -4,6 +4,7 @@ import { Badge, Button, Card, ErrorBanner, Field, FormActions, Input, PageHeader
 import { api, type ApiToken, type ConnectedApp } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { AiCouncilCard } from "../components/ai-cards.tsx";
+import { useMe } from "./ai.tsx";
 import { useNewPassword } from "../components/new-password.tsx";
 import { timeAgo } from "../lib/format.ts";
 
@@ -247,11 +248,28 @@ function MembersCard() {
   const org = authClient.useActiveOrganization();
   const config = useQuery({ queryKey: ["config"], queryFn: () => fetch("/api/config").then((r) => r.json()) });
   const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"member" | "admin">("member");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const session = authClient.useSession();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ role: string }>("/me") });
-  const isAdmin = me.data?.role === "admin" || me.data?.role === "owner";
+  const me = useMe();
+  const isAdmin = !!me.data?.isAdmin;
+  const qc = useQueryClient();
+  const setRole = useMutation({
+    mutationFn: async ({ memberId, role }: { memberId: string; role: "admin" | "member" }) => {
+      const { error } = await authClient.organization.updateMemberRole({ memberId, role });
+      if (error) throw new Error(error.message ?? "Could not change the role");
+    },
+    onMutate: () => {
+      setError(null);
+      setMessage(null);
+    },
+    onSuccess: () => {
+      org.refetch();
+      qc.invalidateQueries({ queryKey: ["me"] });
+    },
+    onError: (e) => setError(e.message),
+  });
   const sendReset = useMutation({
     mutationFn: (userId: string) => api.post<{ email: string }>(`/members/${userId}/password-reset`, {}),
     onMutate: () => {
@@ -266,7 +284,7 @@ function MembersCard() {
     e.preventDefault();
     setError(null);
     setMessage(null);
-    const { error } = await authClient.organization.inviteMember({ email, role: "member" });
+    const { error } = await authClient.organization.inviteMember({ email, role: inviteRole });
     if (error) return setError(error.message ?? "Could not invite");
     setMessage(
       config.data?.mailEnabled
@@ -274,6 +292,7 @@ function MembersCard() {
         : `Invitation created for ${email}. Email delivery is not configured; ask them to sign up with this address and open /accept-invitation from the server log.`,
     );
     setEmail("");
+    setInviteRole("member");
     close();
     org.refetch();
   }
@@ -282,13 +301,30 @@ function MembersCard() {
     <Card title="Members">
       <ul className="mb-4 divide-y divide-stone-100">
         {org.data?.members.map((m) => (
-          <li key={m.id} className="flex items-center justify-between py-2 text-sm">
+          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
             <div>
               <div className="font-medium text-stone-800">{m.user.name}</div>
               <div className="text-xs text-stone-500">{m.user.email}</div>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-stone-500 capitalize">{m.role}</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs text-stone-500">{m.role === "member" ? "User" : "Admin"}</span>
+              {/* The org's creator stays an admin; nobody changes their own role here. */}
+              {isAdmin && m.role !== "owner" && m.userId !== session.data?.user.id && (
+                <Button
+                  variant="ghost"
+                  disabled={setRole.isPending}
+                  onClick={() => {
+                    const next = m.role === "member" ? "admin" : "member";
+                    const question =
+                      next === "admin"
+                        ? `Make ${m.user.name} an admin? They'll be able to change anything in Patch.`
+                        : `Make ${m.user.name} a user? They'll keep editing the systems they own.`;
+                    if (confirm(question)) setRole.mutate({ memberId: m.id, role: next });
+                  }}
+                >
+                  {m.role === "member" ? "Make admin" : "Make user"}
+                </Button>
+              )}
               {isAdmin && config.data?.mailEnabled && m.userId !== session.data?.user.id && (
                 <Button
                   variant="ghost"
@@ -307,23 +343,38 @@ function MembersCard() {
       </ul>
       <ErrorBanner error={error} />
       {message && <p className="mb-3 text-sm text-leaf-800">{message}</p>}
-      <Reveal label="Invite a member">
-        {(close) => (
-          <form onSubmit={(e) => invite(e, close)} className="space-y-3">
-            <Field label="Email" hint={config.data?.mailEnabled ? "They'll get an email with a link to join." : undefined}>
-              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            </Field>
-            <FormActions
-              label="Send invitation"
-              onCancel={() => {
-                setEmail("");
-                setError(null);
-                close();
-              }}
-            />
-          </form>
-        )}
-      </Reveal>
+      <p className="mb-4 text-xs text-stone-500">
+        Admins can change anything. Users can see everything, request AI tools and submit use cases and artifacts for review. Anyone named as a
+        system's owner can also change that system.
+      </p>
+      {isAdmin && (
+        <Reveal label="Invite a member">
+          {(close) => (
+            <form onSubmit={(e) => invite(e, close)} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
+                <Field label="Email" hint={config.data?.mailEnabled ? "They'll get an email with a link to join." : undefined}>
+                  <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                </Field>
+                <Field label="Role">
+                  <Select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as "member" | "admin")}>
+                    <option value="member">User</option>
+                    <option value="admin">Admin</option>
+                  </Select>
+                </Field>
+              </div>
+              <FormActions
+                label="Send invitation"
+                onCancel={() => {
+                  setEmail("");
+                  setInviteRole("member");
+                  setError(null);
+                  close();
+                }}
+              />
+            </form>
+          )}
+        </Reveal>
+      )}
     </Card>
   );
 }

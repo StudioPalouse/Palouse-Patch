@@ -8,6 +8,8 @@ import { listAudit } from "../core/audit.ts";
 import * as members from "../core/members.ts";
 import * as people from "../core/people.ts";
 import { search } from "../core/search.ts";
+import { isAdmin, ownedSystemIds } from "../core/authz.ts";
+import { listAwaitingReview } from "../core/review.ts";
 import * as systems from "../core/systems.ts";
 import * as teams from "../core/teams.ts";
 import * as tokens from "../core/tokens.ts";
@@ -34,8 +36,19 @@ export const api = new Hono<Env>()
   .get("/me", async (c) => {
     const ctx = ctxOf(c);
     const isCouncil = await aiCouncil.isCouncilMember(ctx.db, ctx.orgId, ctx.actor.userId);
-    return c.json({ data: { orgId: ctx.orgId, role: ctx.role, actor: ctx.actor, readOnly: !!ctx.readOnly, isCouncil } });
+    return c.json({
+      data: {
+        orgId: ctx.orgId,
+        role: ctx.role,
+        actor: ctx.actor,
+        readOnly: !!ctx.readOnly,
+        isCouncil,
+        isAdmin: isAdmin(ctx),
+        ownedSystemIds: [...(await ownedSystemIds(ctx))],
+      },
+    });
   })
+  .get("/review", async (c) => c.json({ data: await listAwaitingReview(ctxOf(c)) }))
   .get("/search", async (c) => c.json({ data: await search(ctxOf(c), c.req.query("q") ?? "") }))
   .get("/activity", async (c) => {
     const before = str(c.req.query("before"));
@@ -95,6 +108,9 @@ export const api = new Hono<Env>()
   .put("/use-cases/:id", async (c) =>
     c.json({ data: await useCases.updateUseCase(ctxOf(c), c.req.param("id"), await body(c)) }),
   )
+  .post("/use-cases/:id/review", async (c) =>
+    c.json({ data: await useCases.reviewUseCase(ctxOf(c), c.req.param("id"), await body(c)) }),
+  )
   .delete("/use-cases/:id", async (c) => {
     await useCases.deleteUseCase(ctxOf(c), c.req.param("id"));
     return c.body(null, 204);
@@ -116,6 +132,9 @@ export const api = new Hono<Env>()
   .get("/artifacts/:id", async (c) => c.json({ data: await artifacts.getArtifact(ctxOf(c), c.req.param("id")) }))
   .put("/artifacts/:id", async (c) =>
     c.json({ data: await artifacts.updateArtifact(ctxOf(c), c.req.param("id"), await body(c)) }),
+  )
+  .post("/artifacts/:id/review", async (c) =>
+    c.json({ data: await artifacts.reviewArtifact(ctxOf(c), c.req.param("id"), await body(c)) }),
   )
   .delete("/artifacts/:id", async (c) => {
     await artifacts.deleteArtifact(ctxOf(c), c.req.param("id"));

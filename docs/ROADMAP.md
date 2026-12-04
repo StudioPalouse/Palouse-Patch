@@ -17,6 +17,7 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 | 2026-11 | Nightly database backups: `pg_dump` to Tigris from a scheduled Fly machine, a test restore of every dump, 30-day and monthly retention, failure alerts by email |
 | 2026-12 | Connected apps in Settings: see and disconnect MCP clients; disconnecting cuts a client off at once |
 | 2026-12 | Support routes on systems: a help address or an external request form, and a "Get help" button |
+| 2026-12 | Roles: admins, system owners and users; use cases and artifacts from users go to the system's owners for review |
 
 ## Next
 

@@ -3,6 +3,38 @@ import { Card, LinkButton, PageHeader, TextLink } from "../components/ui.tsx";
 import { api, type Artifact, type Person, type System, type UseCase } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { ActivityFeed } from "./activity.tsx";
+import { useMe } from "./ai.tsx";
+import { label } from "../../shared/domain.ts";
+
+type AwaitingReview = {
+  useCases: { id: string; title: string; submittedBy: string | null }[];
+  artifacts: { id: string; name: string; type: string; systemName: string; submittedBy: string | null }[];
+};
+
+/** Submitted use cases and artifacts the viewer can approve. Hidden when there are none. */
+function ReviewQueue() {
+  const queue = useQuery({ queryKey: ["review"], queryFn: () => api.get<AwaitingReview>("/review") });
+  const items = [
+    ...(queue.data?.useCases.map((u) => ({ key: u.id, to: `/use-cases/${u.id}`, title: u.title, what: "Use case", by: u.submittedBy })) ?? []),
+    ...(queue.data?.artifacts.map((a) => ({ key: a.id, to: `/artifacts/${a.id}`, title: a.name, what: `${label(a.type)} on ${a.systemName}`, by: a.submittedBy })) ?? []),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <Card title={`Waiting for your review (${items.length})`}>
+      <ul className="divide-y divide-stone-100 text-sm">
+        {items.map((i) => (
+          <li key={i.key} className="py-2">
+            <TextLink to={i.to}>{i.title}</TextLink>
+            <div className="text-xs text-stone-500">
+              {i.what}
+              {i.by ? ` · submitted by ${i.by}` : ""}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 
 function Stat({ label, value, to }: { label: string; value: number | undefined; to: string }) {
   return (
@@ -25,11 +57,12 @@ export function OverviewPage() {
   const unowned = systems.data?.filter((s) => !s.owners?.length && s.lifecycle !== "retired") ?? [];
   const orphanArtifacts = artifacts.data?.filter((a) => !a.ownerId && a.status !== "retired") ?? [];
   const isEmpty = systems.data?.length === 0;
+  const isAdmin = !!useMe().data?.isAdmin;
 
   return (
     <>
       <PageHeader title={org.data?.name ?? "Overview"} subtitle="Your organization's systems at a glance." />
-      {isEmpty && (
+      {isEmpty && isAdmin && (
         <div className="mb-6 rounded-lg border border-leaf-200 bg-leaf-50 p-5">
           <h2 className="font-semibold text-leaf-800">Plant your first seeds</h2>
           <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-stone-700">
@@ -51,6 +84,7 @@ export function OverviewPage() {
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <ReviewQueue />
           <Card title="Needs attention">
             {unowned.length === 0 && orphanArtifacts.length === 0 ? (
               <p className="text-sm text-stone-500">Everything active has an owner. Nice.</p>

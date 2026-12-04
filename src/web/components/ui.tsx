@@ -45,10 +45,13 @@ export function Button({
 export function Reveal({
   label: text,
   variant = "secondary",
+  className,
   children,
 }: {
   label: ReactNode;
   variant?: "primary" | "secondary" | "ghost";
+  /** Classes for the open panel, e.g. "basis-full" to give the form its own row in a flex layout. */
+  className?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -67,7 +70,7 @@ export function Reveal({
       </Button>
     );
   return (
-    <div ref={panelRef} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <div ref={panelRef} className={className} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       {children(() => setOpen(false))}
     </div>
   );
@@ -210,6 +213,8 @@ const badgeTone: Record<string, string> = {
   changes_requested: "bg-amber-100 text-amber-800",
   approved: "bg-leaf-100 text-leaf-800",
   rejected: "bg-red-100 text-red-800",
+  pending: "bg-sky-100 text-sky-800",
+  declined: "bg-red-100 text-red-800",
   withdrawn: "bg-stone-200 text-stone-600",
   restricted: "bg-amber-100 text-amber-800",
   prohibited: "bg-red-100 text-red-800",

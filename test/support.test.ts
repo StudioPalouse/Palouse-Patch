@@ -27,7 +27,7 @@ describe("system support route", () => {
     await setSystemSupport(ctx, sys.id, { kind: "email", contact: " Help@Example.com ", teamId: team.id });
 
     const full = await getSystem(ctx, sys.id);
-    expect(full).toMatchObject({ supportKind: "email", supportContact: "help@example.com", supportTeam: { id: team.id, name: "IT Service Desk" }, canManageSupport: true });
+    expect(full).toMatchObject({ supportKind: "email", supportContact: "help@example.com", supportTeam: { id: team.id, name: "IT Service Desk" }, canEdit: true });
     expect(supportHref(full)).toBe("mailto:help@example.com?subject=Help%20with%20Ledgerline");
     const [event] = await listAudit(ctx, { entityType: "system", entityId: sys.id, limit: 1 });
     expect(event!.summary).toBe('Set how to get help with "Ledgerline" (email)');
@@ -74,17 +74,17 @@ describe("system support route", () => {
     const someone = await joinOrg(owner);
     const systemOwner = await joinOrg(owner);
 
-    expect((await getSystem(someone, sys.id)).canManageSupport).toBe(false);
+    expect((await getSystem(someone, sys.id)).canEdit).toBe(false);
     await expect(setSystemSupport(someone, sys.id, { kind: "email", contact: "a@example.com" })).rejects.toThrow(/admins and this system's owners/);
 
     const [linked] = await listPeople(owner, { q: systemOwner.actor.label });
     await addSystemOwner(owner, sys.id, { personId: linked!.id, role: "technical" });
-    expect((await getSystem(systemOwner, sys.id)).canManageSupport).toBe(true);
+    expect((await getSystem(systemOwner, sys.id)).canEdit).toBe(true);
     await setSystemSupport(systemOwner, sys.id, { kind: "email", contact: "quill@example.com" });
 
     // Someone named as an owner who isn't a Patch member grants nobody anything.
     const outsider = await createPerson(owner, { name: "Outside Owner" });
     await addSystemOwner(owner, sys.id, { personId: outsider.id, role: "business" });
-    expect((await getSystem(someone, sys.id)).canManageSupport).toBe(false);
+    expect((await getSystem(someone, sys.id)).canEdit).toBe(false);
   });
 });

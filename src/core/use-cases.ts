@@ -7,10 +7,12 @@ import {
   useCaseSystems,
   useCases,
 } from "../db/schema.ts";
-import { useCaseInput, type UseCaseInput } from "../shared/domain.ts";
+import { reviewDecisionInput, useCaseInput, type ReviewDecisionInput, type UseCaseInput } from "../shared/domain.ts";
 import { diff, recordAudit } from "./audit.ts";
 import type { Ctx, Tx } from "./context.ts";
-import { notFound } from "./errors.ts";
+import { conflict, forbidden, notFound } from "./errors.ts";
+import { notify, type Notice } from "./notify.ts";
+import { decisionNotice, initialStatus, reviewAccess, reviewRequestNotice, submitterName, visibleIn } from "./review.ts";
 import { assertInOrg, textSearch } from "./util.ts";
 
 async function linksFor(db: Ctx["db"] | Tx, useCaseIds: string[]) {
@@ -48,6 +50,7 @@ export async function listUseCases(
     .where(
       and(
         eq(useCases.organizationId, ctx.orgId),
+        visibleIn(ctx, useCases),
         opts.status ? eq(useCases.status, opts.status) : undefined,
         opts.teamId ? eq(useCases.teamId, opts.teamId) : undefined,
         opts.systemId
@@ -84,8 +87,14 @@ export async function getUseCase(ctx: Ctx, id: string) {
     .where(and(eq(useCases.id, id), eq(useCases.organizationId, ctx.orgId)));
   if (!row) throw notFound("Use case");
   const { systemLinks, artifactLinks } = await linksFor(ctx.db, [id]);
+  const access = await reviewAccess(ctx, row.useCase, systemLinks.map((l) => l.id));
   return {
     ...row.useCase,
+    submittedBy: await submitterName(ctx.db, row.useCase.submittedByUserId),
+    canEdit: access.canEdit,
+    canDelete: access.canDelete,
+    canReview: access.canReview,
+    isAuthor: access.author,
     teamName: row.teamName,
     systems: systemLinks.map(({ useCaseId, ...s }) => s),
     artifacts: artifactLinks.map(({ useCaseId, ...a }) => a),
@@ -104,25 +113,35 @@ async function setLinks(tx: Tx, useCaseId: string, systemIds: string[], artifact
 
 export async function createUseCase(ctx: Ctx, input: UseCaseInput) {
   const { systemIds, artifactIds, ...data } = useCaseInput.parse(input);
-  return ctx.db.transaction(async (tx) => {
+  const notices: Notice[] = [];
+  const created = await ctx.db.transaction(async (tx) => {
     await assertInOrg(tx, teams, ctx.orgId, [data.teamId], "team");
     await assertInOrg(tx, systems, ctx.orgId, systemIds, "system");
     await assertInOrg(tx, artifacts, ctx.orgId, artifactIds, "artifact");
-    const [row] = await tx.insert(useCases).values({ ...data, organizationId: ctx.orgId }).returning();
+    const reviewStatus = await initialStatus(ctx, systemIds, tx);
+    const [row] = await tx
+      .insert(useCases)
+      .values({ ...data, organizationId: ctx.orgId, reviewStatus, submittedByUserId: ctx.actor.userId })
+      .returning();
     await setLinks(tx, row!.id, systemIds, artifactIds);
     await recordAudit(tx, ctx, {
       action: "create",
       entityType: "use_case",
       entityId: row!.id,
-      summary: `Created use case "${row!.title}"`,
+      summary: reviewStatus === "pending" ? `Submitted use case "${row!.title}" for review` : `Created use case "${row!.title}"`,
     });
+    if (reviewStatus === "pending")
+      notices.push(await reviewRequestNotice(tx, ctx, { kind: "use case", title: row!.title, path: `/use-cases/${row!.id}`, systemIds }));
     return row!;
   });
+  await notify(notices);
+  return created;
 }
 
 export async function updateUseCase(ctx: Ctx, id: string, input: UseCaseInput) {
   const { systemIds, artifactIds, ...data } = useCaseInput.parse(input);
-  return ctx.db.transaction(async (tx) => {
+  const notices: Notice[] = [];
+  const updated = await ctx.db.transaction(async (tx) => {
     const before = await tx.query.useCases.findFirst({
       where: and(eq(useCases.id, id), eq(useCases.organizationId, ctx.orgId)),
     });
@@ -131,7 +150,14 @@ export async function updateUseCase(ctx: Ctx, id: string, input: UseCaseInput) {
     await assertInOrg(tx, systems, ctx.orgId, systemIds, "system");
     await assertInOrg(tx, artifacts, ctx.orgId, artifactIds, "artifact");
     const prior = await linksFor(tx, [id]);
-    const [row] = await tx.update(useCases).set(data).where(eq(useCases.id, id)).returning();
+    const access = await reviewAccess(ctx, before, prior.systemLinks.map((l) => l.id), tx);
+    if (!access.canEdit) throw forbidden("Only admins and owners of a linked system can change this use case");
+    // An author's change to their own submission goes (back) to review.
+    const resubmit = !access.approver && before.reviewStatus === "declined";
+    const review = !access.approver ? { reviewStatus: "pending", reviewNote: null } : {};
+    const [row] = await tx.update(useCases).set({ ...data, ...review }).where(eq(useCases.id, id)).returning();
+    if (resubmit)
+      notices.push(await reviewRequestNotice(tx, ctx, { kind: "use case", title: row!.title, path: `/use-cases/${id}`, systemIds }));
     await setLinks(tx, id, systemIds, artifactIds);
     const changes: Record<string, unknown> = diff(before, row!);
     const sorted = (ids: string[]) => [...new Set(ids)].sort();
@@ -145,15 +171,24 @@ export async function updateUseCase(ctx: Ctx, id: string, input: UseCaseInput) {
       action: "update",
       entityType: "use_case",
       entityId: id,
-      summary: `Updated use case "${row!.title}"`,
+      summary: resubmit ? `Resubmitted use case "${row!.title}" for review` : `Updated use case "${row!.title}"`,
       changes,
     });
     return row!;
   });
+  await notify(notices);
+  return updated;
 }
 
 export async function deleteUseCase(ctx: Ctx, id: string) {
   await ctx.db.transaction(async (tx) => {
+    const existing = await tx.query.useCases.findFirst({
+      where: and(eq(useCases.id, id), eq(useCases.organizationId, ctx.orgId)),
+    });
+    if (!existing) throw notFound("Use case");
+    const links = await linksFor(tx, [id]);
+    if (!(await reviewAccess(ctx, existing, links.systemLinks.map((l) => l.id), tx)).canDelete)
+      throw forbidden("Only admins and owners of a linked system can delete this use case");
     const [row] = await tx
       .delete(useCases)
       .where(and(eq(useCases.id, id), eq(useCases.organizationId, ctx.orgId)))
@@ -166,4 +201,37 @@ export async function deleteUseCase(ctx: Ctx, id: string) {
       summary: `Deleted use case "${row.title}"`,
     });
   });
+}
+
+/** Approve a pending use case, or decline it with a reason for its author. */
+export async function reviewUseCase(ctx: Ctx, id: string, input: ReviewDecisionInput) {
+  const { decision, note } = reviewDecisionInput.parse(input);
+  const notices: Notice[] = [];
+  const reviewed = await ctx.db.transaction(async (tx) => {
+    const before = await tx.query.useCases.findFirst({
+      where: and(eq(useCases.id, id), eq(useCases.organizationId, ctx.orgId)),
+    });
+    if (!before) throw notFound("Use case");
+    if (before.reviewStatus !== "pending") throw conflict("This use case isn't waiting for review");
+    const links = await linksFor(tx, [id]);
+    if (!(await reviewAccess(ctx, before, links.systemLinks.map((l) => l.id), tx)).canReview)
+      throw forbidden("Only admins and owners of a linked system can review this use case");
+    const approved = decision === "approve";
+    const [row] = await tx
+      .update(useCases)
+      .set({ reviewStatus: approved ? "approved" : "declined", reviewNote: approved ? null : note })
+      .where(eq(useCases.id, id))
+      .returning();
+    await recordAudit(tx, ctx, {
+      action: "update",
+      entityType: "use_case",
+      entityId: id,
+      summary: approved ? `Approved use case "${row!.title}"` : `Declined use case "${row!.title}"`,
+      changes: { reviewStatus: { from: "pending", to: row!.reviewStatus }, ...(note && !approved ? { reviewNote: note } : {}) },
+    });
+    notices.push(await decisionNotice(tx, ctx, before, { kind: "use case", title: row!.title, path: `/use-cases/${id}`, approved, note }));
+    return row!;
+  });
+  await notify(notices);
+  return reviewed;
 }

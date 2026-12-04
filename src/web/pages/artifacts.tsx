@@ -25,6 +25,7 @@ import {
   Textarea,
 } from "../components/ui.tsx";
 import { ActivityFeed } from "./activity.tsx";
+import { ReviewNotice, ReviewPanel, useApprovesDirectly } from "../components/review.tsx";
 import { api, qs, type Artifact, type Person, type System } from "../lib/api.ts";
 import { useDebounced, useDelete, useEntityForm } from "../lib/hooks.ts";
 
@@ -69,7 +70,7 @@ export function ArtifactsPage() {
               <Td className="text-stone-600">{a.ownerName ?? <span className="text-amber-700">No owner</span>}</Td>
               <Td className="text-stone-600">{a.environment ? label(a.environment) : ""}</Td>
               <Td>
-                <Badge value={a.status} />
+                <Badge value={a.reviewStatus === "approved" ? a.status : a.reviewStatus} />
               </Td>
             </Row>
           ))}
@@ -86,6 +87,8 @@ export function ArtifactDetailPage() {
   if (artifact.isPending) return <Loading />;
   if (artifact.error) return <ErrorBanner error={artifact.error} />;
   const a = artifact.data;
+  // Authors withdraw their own submission before it's approved; reviewers delete.
+  const withdraw = !!a.isAuthor && a.reviewStatus !== "approved" && !a.canReview;
   return (
     <>
       <PageHeader
@@ -93,6 +96,7 @@ export function ArtifactDetailPage() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <Badge value={a.status} />
+            {a.reviewStatus !== "approved" && <Badge value={a.reviewStatus} />}
             <Badge>{label(a.type)}</Badge>
             {a.environment && <Badge value={a.environment} />}
           </span>
@@ -104,16 +108,24 @@ export function ArtifactDetailPage() {
                 Open in {a.systemName} ↗
               </a>
             )}
-            <LinkButton to={`/artifacts/${id}/edit`} variant="secondary">
-              Edit
-            </LinkButton>
-            <Button variant="danger" onClick={() => confirm(`Delete ${a.name}?`) && del.mutate()}>
-              Delete
-            </Button>
+            {a.canEdit && (
+              <LinkButton to={`/artifacts/${id}/edit`} variant="secondary">
+                Edit
+              </LinkButton>
+            )}
+            {a.canDelete && (
+              <Button
+                variant="danger"
+                onClick={() => confirm(!withdraw ? `Delete ${a.name}?` : `Withdraw ${a.name}? It will be deleted.`) && del.mutate()}
+              >
+                {withdraw ? "Withdraw" : "Delete"}
+              </Button>
+            )}
           </>
         }
       />
       <ErrorBanner error={del.error} />
+      <ReviewPanel kind="artifact" record={a} path={`/artifacts/${id}`} editTo={`/artifacts/${id}/edit`} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title="Details">
@@ -179,9 +191,12 @@ function ArtifactForm({ id, initial }: { id?: string; initial?: Artifact }) {
       ownerId: initial?.ownerId ?? "",
     },
   });
+  const approvesDirectly = useApprovesDirectly(initial ? [initial.systemId] : f.values.systemId ? [f.values.systemId] : []);
+  // Authors who can't approve send new and declined submissions to review.
+  const needsReview = !approvesDirectly && (!initial || initial.reviewStatus !== "approved");
   return (
     <>
-      <PageHeader title={id ? `Edit ${initial?.name}` : "Add an artifact"} />
+      <PageHeader title={id ? `Edit ${initial?.name}` : needsReview ? "Submit an artifact" : "Add an artifact"} />
       <form onSubmit={f.submit} className="max-w-2xl space-y-5 rounded-lg border border-stone-200 bg-white p-6">
         <ErrorBanner error={f.error} />
         <Field label="Name" error={f.fieldErrors.name}>
@@ -240,9 +255,10 @@ function ArtifactForm({ id, initial }: { id?: string; initial?: Artifact }) {
         <Field label="Description">
           <Textarea value={f.values.description} onChange={(e) => f.set("description", e.target.value)} rows={4} />
         </Field>
+        {needsReview && <ReviewNotice kind="artifact" />}
         <div className="flex gap-2 pt-2">
           <Button type="submit" disabled={f.saving}>
-            {f.saving ? "Saving…" : id ? "Save changes" : "Add artifact"}
+            {f.saving ? "Saving…" : needsReview ? (initial?.reviewStatus === "declined" ? "Resubmit for review" : id ? "Save changes" : "Submit for review") : id ? "Save changes" : "Add artifact"}
           </Button>
           <Button type="button" variant="ghost" onClick={() => history.back()}>
             Cancel

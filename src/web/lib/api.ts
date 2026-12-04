@@ -63,8 +63,9 @@ export type SystemDetail = System & {
   useCases: UseCase[];
   artifacts: Artifact[];
   supportTeam: { id: string; name: string } | null;
-  /** Admins, owners and this system's owners can set how people get help. */
-  canManageSupport: boolean;
+  /** Admins and this system's owners can change it; only admins can delete it. */
+  canEdit: boolean;
+  canDelete: boolean;
 };
 export type ConnectedApp = {
   id: string;
@@ -81,6 +82,14 @@ export type UseCase = {
   description: string | null;
   businessValue: string | null;
   status: string;
+  reviewStatus: "pending" | "approved" | "declined";
+  reviewNote?: string | null;
+  /** Detail responses only. */
+  submittedBy?: string | null;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canReview?: boolean;
+  isAuthor?: boolean;
   teamId: string | null;
   teamName?: string | null;
   systems?: { id: string; name: string }[];
@@ -89,6 +98,14 @@ export type UseCase = {
 export type Artifact = {
   id: string;
   systemId: string;
+  reviewStatus: "pending" | "approved" | "declined";
+  reviewNote?: string | null;
+  /** Detail responses only. */
+  submittedBy?: string | null;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canReview?: boolean;
+  isAuthor?: boolean;
   name: string;
   type: string;
   description: string | null;
@@ -141,7 +158,16 @@ export type ApiToken = {
 };
 
 // AI governance
-export type Me = { orgId: string; role: string; actor: { userId: string; label: string }; isCouncil: boolean };
+export type Me = {
+  orgId: string;
+  role: string;
+  actor: { userId: string; label: string };
+  isCouncil: boolean;
+  /** Org role owner or admin. */
+  isAdmin: boolean;
+  /** Systems the caller is named an owner of. */
+  ownedSystemIds: string[];
+};
 export type CouncilStage = {
   id: string;
   name: string;
@@ -227,6 +253,7 @@ export type AiInventory = {
   };
 };
 export type AiDetails = {
+  canEdit: boolean;
   profile: {
     riskTier: string;
     approvedAt: string | null;

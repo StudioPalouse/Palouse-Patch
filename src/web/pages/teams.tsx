@@ -1,18 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { Badge, Button, Card, EmptyState, ErrorBanner, Field, Input, LinkButton, Loading, PageHeader, Row, Table, Td, TextLink, Textarea } from "../components/ui.tsx";
+import { useMe } from "./ai.tsx";
 import { api, type Team, type TeamDetail } from "../lib/api.ts";
 import { useDelete, useEntityForm } from "../lib/hooks.ts";
 
 export function TeamsPage() {
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.get<Team[]>("/teams") });
+  const isAdmin = !!useMe().data?.isAdmin;
   return (
     <>
-      <PageHeader title="Teams" subtitle="Departments and business units." actions={<LinkButton to="/teams/new">Add team</LinkButton>} />
+      <PageHeader title="Teams" subtitle="Departments and business units." actions={isAdmin && <LinkButton to="/teams/new">Add team</LinkButton>} />
       {teams.isPending ? (
         <Loading />
       ) : teams.data?.length === 0 ? (
-        <EmptyState title="No teams yet" action={<LinkButton to="/teams/new">Add a team</LinkButton>}>
+        <EmptyState title="No teams yet" action={isAdmin && <LinkButton to="/teams/new">Add a team</LinkButton>}>
           Teams group people and use cases, e.g. Finance, HR or Customer Success.
         </EmptyState>
       ) : (
@@ -37,6 +39,7 @@ export function TeamDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const team = useQuery({ queryKey: ["team", id], queryFn: () => api.get<TeamDetail>(`/teams/${id}`) });
   const del = useDelete(`/teams/${id}`, "/teams");
+  const isAdmin = !!useMe().data?.isAdmin;
   if (team.isPending) return <Loading />;
   if (team.error) return <ErrorBanner error={team.error} />;
   const t = team.data;
@@ -46,7 +49,7 @@ export function TeamDetailPage() {
         title={t.name}
         subtitle={t.description}
         actions={
-          <>
+          isAdmin && <>
             <LinkButton to={`/teams/${id}/edit`} variant="secondary">
               Edit
             </LinkButton>

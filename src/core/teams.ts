@@ -2,9 +2,11 @@ import { and, asc, count, eq } from "drizzle-orm";
 import { people, teams, useCases } from "../db/schema.ts";
 import { teamInput, type TeamInput } from "../shared/domain.ts";
 import { diff, recordAudit } from "./audit.ts";
+import { requireAdmin } from "./authz.ts";
 import type { Ctx } from "./context.ts";
 import { mapDbError, notFound } from "./errors.ts";
 import { textSearch } from "./util.ts";
+import { visibleIn } from "./review.ts";
 
 const DUPLICATE = "A team with that name already exists";
 
@@ -38,12 +40,13 @@ export async function getTeam(ctx: Ctx, id: string) {
   if (!team) throw notFound("Team");
   const [members, teamUseCases] = await Promise.all([
     ctx.db.select().from(people).where(eq(people.teamId, id)).orderBy(asc(people.name)),
-    ctx.db.select().from(useCases).where(eq(useCases.teamId, id)).orderBy(asc(useCases.title)),
+    ctx.db.select().from(useCases).where(and(eq(useCases.teamId, id), visibleIn(ctx, useCases))).orderBy(asc(useCases.title)),
   ]);
   return { ...team, people: members, useCases: teamUseCases };
 }
 
 export async function createTeam(ctx: Ctx, input: TeamInput) {
+  requireAdmin(ctx, "Only admins can add teams");
   const data = teamInput.parse(input);
   return ctx.db
     .transaction(async (tx) => {
@@ -60,6 +63,7 @@ export async function createTeam(ctx: Ctx, input: TeamInput) {
 }
 
 export async function updateTeam(ctx: Ctx, id: string, input: TeamInput) {
+  requireAdmin(ctx, "Only admins can change teams");
   const data = teamInput.parse(input);
   return ctx.db
     .transaction(async (tx) => {
@@ -81,6 +85,7 @@ export async function updateTeam(ctx: Ctx, id: string, input: TeamInput) {
 }
 
 export async function deleteTeam(ctx: Ctx, id: string) {
+  requireAdmin(ctx, "Only admins can delete teams");
   await ctx.db.transaction(async (tx) => {
     const [row] = await tx
       .delete(teams)

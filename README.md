@@ -8,6 +8,7 @@ Patch is an open source, lightweight catalog of the systems your business runs o
 - **Use cases**: what the business actually uses each system for
 - **Artifacts**: flows, apps, forms and agents built on platforms like Power Automate, Appian and Nintex, with direct links back to them
 - **AI governance**: team members request AI tools, features and agents; your AI council reviews them through ordered stages chosen by risk tier; approved tools land in an AI inventory with capability rulings, usage and team adoption
+- **Roles**: admins can change anything; a system's owners can change that system; everyone else can see everything, request AI tools, and submit use cases and artifacts for an owner to approve (see [Roles](#roles))
 - **Activity log**: every change, who made it, and when
 - **Dark mode**: follows the system setting, or pick light or dark from the header
 - **REST API and MCP server**, so scripts and AI assistants like Claude and Microsoft Copilot can use Patch. Assistants connect by signing in (OAuth), or with a personal API token (read-only or read and write)
@@ -15,6 +16,19 @@ Patch is an open source, lightweight catalog of the systems your business runs o
 It is meant as a simple alternative to heavyweight enterprise architecture tools, easy enough for IT and business teams to keep up to date.
 
 Coming next: write tools for MCP, SSO, and license tracking. See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Roles
+
+| | Admin | Owner of a system | User |
+| --- | --- | --- | --- |
+| See everything | Yes | Yes | Yes |
+| Request AI tools | Yes | Yes | Yes |
+| Submit use cases and artifacts | Added straight away | Added straight away for systems they own | Sent for review |
+| Change a system's details, support route, owners and AI governance data | Any system | Systems they own | No |
+| Approve or decline submitted use cases and artifacts | Any | For systems they own | No |
+| Add or delete systems; manage People, Teams, members and the AI council | Yes | No | No |
+
+Admin and User are organization roles, set under Settings, Members (the organization's creator is always an admin). Owner isn't a role you assign: anyone named in a system's Owners card who has joined Patch is an owner of that system. A submission for a system nobody owns in Patch goes to the admins. API tokens and MCP connections act with the permissions of the person who made them.
 
 ## Self-hosting
 

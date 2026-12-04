@@ -420,6 +420,11 @@ export const useCases = pgTable(
     businessValue: text("business_value"),
     status: text("status").notNull().default("active"),
     teamId: text("team_id").references(() => teams.id, { onDelete: "set null" }),
+    /** `approved`, or `pending` / `declined` for submissions from people who can't approve them (see core/authz.ts). */
+    reviewStatus: text("review_status").notNull().default("approved"),
+    submittedByUserId: text("submitted_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    /** The reviewer's reason when a submission is declined. */
+    reviewNote: text("review_note"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -456,6 +461,11 @@ export const artifacts = pgTable(
     environment: text("environment"),
     status: text("status").notNull().default("active"),
     ownerId: text("owner_id").references(() => people.id, { onDelete: "set null" }),
+    /** `approved`, or `pending` / `declined` for submissions from people who can't approve them (see core/authz.ts). */
+    reviewStatus: text("review_status").notNull().default("approved"),
+    submittedByUserId: text("submitted_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    /** The reviewer's reason when a submission is declined. */
+    reviewNote: text("review_note"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
