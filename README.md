@@ -3,6 +3,7 @@
 Patch is an open source, lightweight catalog of the systems your business runs on. Like a garden patch, it is where your organization's tools, owners and use cases live and grow.
 
 - **Systems**: every tool and application, with lifecycle, criticality and vendor
+- **Getting help**: each system can say where to go when something breaks, either an email to the supporting team's help address or an external request form (Zendesk, ServiceNow, Jira Service Management...), behind a "Get help" button. Admins and the system's owners set it up
 - **Owners**: business owners, technical owners, admins and champions. Anyone can be named before they join Patch; each person shows whether they're in Patch, invited, or not yet, and is linked automatically when they join with the same email
 - **Use cases**: what the business actually uses each system for
 - **Artifacts**: flows, apps, forms and agents built on platforms like Power Automate, Appian and Nintex, with direct links back to them
@@ -62,17 +63,17 @@ All endpoints live under `/api/v1` and accept either a browser session or `Autho
 curl -H "Authorization: Bearer $PATCH_TOKEN" https://your-patch/api/v1/systems
 ```
 
-Resources: `systems` (plus `systems/:id/owners`), `use-cases`, `artifacts`, `people`, `teams`, `search?q=`, `activity`, `tokens`.
+Resources: `systems` (plus `systems/:id/owners` and `systems/:id/support`), `use-cases`, `artifacts`, `people`, `teams`, `search?q=`, `activity`, `tokens`, `connected-apps`.
 
 ## MCP server
 
 Patch serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp` (Streamable HTTP), so AI assistants can look things up in your catalog.
 
-Tools: `search`, `list_systems`, `get_system`, `find_owner`, `list_use_cases`, `find_artifacts` and `list_ai_tools`. They accept a record's id or name, and every result links back to its page in Patch.
+Tools: `search`, `list_systems`, `get_system`, `find_owner`, `list_use_cases`, `find_artifacts` and `list_ai_tools`. They accept a record's id or name, and every result links back to its page in Patch. `get_system` and `find_owner` include the system's support route, so an assistant can tell people where to ask for help.
 
 Connections that may make changes also get `request_ai_tool`, which submits an AI tool request to the AI council exactly as the form in Patch does. The assistant has to answer each risk question, Patch computes the risk tier, the reviewers are notified, and the request is logged against you in the activity log. Read-only connections don't see this tool.
 
-**Sign in (OAuth 2.1).** Add `https://your-patch/mcp` as a remote MCP server in Claude, VS Code or any client that supports MCP authorization. The client opens Patch in your browser: you sign in, choose an organization if you belong to several, and approve the connection. It's read-only unless you tick "Also allow changes". A connection can only see the organization it was approved for, and stops working as soon as you leave that organization. Clients register through a client ID metadata document or dynamic client registration.
+**Sign in (OAuth 2.1).** Add `https://your-patch/mcp` as a remote MCP server in Claude, VS Code or any client that supports MCP authorization. The client opens Patch in your browser: you sign in, choose an organization if you belong to several, and approve the connection. It's read-only unless you tick "Also allow changes". A connection can only see the organization it was approved for, and stops working as soon as you leave that organization or disconnect it under Settings, Connected apps. Clients register through a client ID metadata document or dynamic client registration.
 
 ```bash
 claude mcp add --transport http patch https://your-patch/mcp

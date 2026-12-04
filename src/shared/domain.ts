@@ -97,6 +97,69 @@ export const systemInput = z.object({
   isPlatform: z.boolean().default(false),
 });
 
+export const SUPPORT_KINDS = ["email", "form"] as const;
+export type SupportKind = (typeof SUPPORT_KINDS)[number];
+
+/**
+ * How people ask for help with a system: an email to the supporting team's
+ * help address, or an external request form (Zendesk, ServiceNow...).
+ * `kind: null` removes the support route.
+ */
+export const systemSupportInput = z
+  .object({
+    kind: z.enum(SUPPORT_KINDS).nullable(),
+    contact: optionalText(2000),
+    teamId: optionalId,
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === null) return;
+    if (!v.contact) {
+      ctx.addIssue({ code: "custom", path: ["contact"], message: "Required" });
+    } else if (v.kind === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.contact)) {
+      ctx.addIssue({ code: "custom", path: ["contact"], message: "Enter an email address, like help@example.com" });
+    } else if (v.kind === "form" && !/^https?:\/\/[^\s]+$/i.test(v.contact)) {
+      ctx.addIssue({ code: "custom", path: ["contact"], message: "Must start with http:// or https://" });
+    }
+  })
+  .transform((v) =>
+    v.kind === null
+      ? { supportKind: null, supportContact: null, supportTeamId: null }
+      : { supportKind: v.kind, supportContact: v.kind === "email" ? v.contact!.toLowerCase() : v.contact, supportTeamId: v.teamId },
+  );
+export type SystemSupportInput = z.input<typeof systemSupportInput>;
+
+const SUPPORT_PROVIDERS: [RegExp, string][] = [
+  [/(^|\.)service-now\.com$/, "ServiceNow"],
+  [/(^|\.)zendesk\.com$/, "Zendesk"],
+  [/(^|\.)freshservice\.com$/, "Freshservice"],
+  [/(^|\.)freshdesk\.com$/, "Freshdesk"],
+  [/(^|\.)atlassian\.net$/, "Jira Service Management"],
+  [/(^|\.)happyfox\.com$/, "HappyFox"],
+  [/(^|\.)halopsa\.com$|(^|\.)haloitsm\.com$/, "Halo"],
+  [/(^|\.)forms\.office\.com$|(^|\.)forms\.microsoft\.com$/, "Microsoft Forms"],
+  [/(^|\.)docs\.google\.com$/, "Google Forms"],
+];
+
+/** The helpdesk a request form URL belongs to, when Patch recognises it ("ServiceNow"). */
+export function supportProvider(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return SUPPORT_PROVIDERS.find(([re]) => re.test(host))?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where "Get help" goes: a mailto link with the system named in the subject, or the form itself. */
+export function supportHref(system: { name: string; supportKind: string | null; supportContact: string | null }): string | null {
+  if (!system.supportKind || !system.supportContact) return null;
+  if (system.supportKind === "email") {
+    return `mailto:${system.supportContact}?subject=${encodeURIComponent(`Help with ${system.name}`)}`;
+  }
+  return system.supportContact;
+}
+
 export const systemOwnerInput = z.object({
   personId: z.string().min(1),
   role: z.enum(OWNER_ROLES),

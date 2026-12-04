@@ -6,6 +6,8 @@ import { db } from "../src/db/client.ts";
 import { member, organization } from "../src/db/schema.ts";
 import * as systems from "../src/core/systems.ts";
 import { ctxFromOAuth } from "../src/core/tokens.ts";
+import { disconnectApp, listConnectedApps } from "../src/core/connected-apps.ts";
+import type { Ctx } from "../src/core/context.ts";
 
 /**
  * The OAuth flow an MCP client goes through, end to end against the real app:
@@ -235,6 +237,42 @@ describe("MCP over OAuth", () => {
     expect((await mcp(tokens.access_token)).status).toBe(200);
     await db.delete(member).where(and(eq(member.userId, userId), eq(member.organizationId, orgId)));
     expect((await mcp(tokens.access_token)).status).toBe(403);
+  });
+
+  it("lists the user's connected apps and disconnects one at once", async () => {
+    const { userId, orgId, client, tokens } = await connect();
+    const me: Ctx = { db, orgId, role: "owner", actor: { type: "user", userId, label: "Me" } };
+    const [app] = await listConnectedApps(me);
+    expect(app).toMatchObject({ name: "Test Assistant", access: "read", verifiedDomain: null });
+    expect(app!.lastActiveAt).toBeTruthy();
+
+    // A connected app can't see or cut off connections itself.
+    const viaApp = await ctxFromOAuthOrThrow(userId, orgId, client.client_id, ["patch:read"]);
+    await expect(listConnectedApps(viaApp)).rejects.toThrow(/Sign in/);
+
+    expect((await mcp(tokens.access_token)).status).toBe(200);
+    await disconnectApp(me, app!.id);
+    expect(await listConnectedApps(me)).toEqual([]);
+    // The access token hasn't expired, but the connection is gone.
+    const after = await mcp(tokens.access_token);
+    expect(after.status).toBe(401);
+    expect(after.body.error.message).toMatch(/disconnected/);
+    // And it can't quietly get a new one.
+    const refreshed = await req("/api/auth/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refresh_token!, client_id: client.client_id, resource: RESOURCE }),
+    });
+    expect(refreshed.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("only disconnects the signed-in user's own apps", async () => {
+    const { orgId } = await connect();
+    const a = await connect();
+    const [theirs] = await listConnectedApps({ db, orgId: a.orgId, role: "owner", actor: { type: "user", userId: a.userId, label: "A" } });
+    const stranger: Ctx = { db, orgId, role: "owner", actor: { type: "user", userId: "someone-else", label: "B" } };
+    await expect(disconnectApp(stranger, theirs!.id)).rejects.toThrow(/not found/);
+    expect((await mcp(a.tokens.access_token)).status).toBe(200);
   });
 
   it("rejects tokens it didn't issue for this endpoint", async () => {

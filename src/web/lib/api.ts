@@ -50,12 +50,31 @@ export type System = {
   lifecycle: string;
   criticality: string;
   isPlatform: boolean;
+  supportKind: "email" | "form" | null;
+  supportContact: string | null;
+  supportTeamId: string | null;
   updatedAt: string;
   owners?: Owner[];
   artifactCount?: number;
   useCaseCount?: number;
 };
-export type SystemDetail = System & { owners: Owner[]; useCases: UseCase[]; artifacts: Artifact[] };
+export type SystemDetail = System & {
+  owners: Owner[];
+  useCases: UseCase[];
+  artifacts: Artifact[];
+  supportTeam: { id: string; name: string } | null;
+  /** Admins, owners and this system's owners can set how people get help. */
+  canManageSupport: boolean;
+};
+export type ConnectedApp = {
+  id: string;
+  name: string;
+  uri: string | null;
+  verifiedDomain: string | null;
+  access: "read" | "write";
+  connectedAt: string;
+  lastActiveAt: string | null;
+};
 export type UseCase = {
   id: string;
   title: string;

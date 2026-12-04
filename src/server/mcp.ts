@@ -14,6 +14,7 @@ import { search } from "../core/search.ts";
 import * as systems from "../core/systems.ts";
 import * as teams from "../core/teams.ts";
 import { ctxFromApiToken, ctxFromOAuth, isApiToken } from "../core/tokens.ts";
+import { isConnectionActive } from "../core/connected-apps.ts";
 import * as useCases from "../core/use-cases.ts";
 import {
   AI_REQUEST_KINDS,
@@ -23,6 +24,8 @@ import {
   LIFECYCLES,
   TRAINING_ANSWERS,
   USE_CASE_STATUSES,
+  supportHref,
+  supportProvider,
   type RiskQuestionKey,
 } from "../shared/domain.ts";
 import { requireMcpAuth } from "@better-auth/mcp";
@@ -119,6 +122,16 @@ function tool<A>(fn: (args: A) => Promise<unknown>) {
 const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
 /** Creates a record and starts a review; never changes or deletes existing data. */
 const additive = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+/** Where people go for help with a system, or null when nobody has set it up. */
+function supportOf(s: { name: string; supportKind: string | null; supportContact: string | null; supportTeam: { name: string } | null }) {
+  if (!s.supportKind || !s.supportContact) return null;
+  return {
+    kind: s.supportKind === "email" ? "email" : "request_form",
+    ...(s.supportKind === "email" ? { email: s.supportContact } : { formUrl: s.supportContact, provider: supportProvider(s.supportContact) }),
+    team: s.supportTeam?.name ?? null,
+    link: supportHref(s),
+  };
+}
 const ref = (what: string) => z.string().min(1).describe(`The ${what}'s id or name`);
 
 export function createMcpServer(ctx: Ctx) {
@@ -174,15 +187,18 @@ export function createMcpServer(ctx: Ctx) {
     "get_system",
     {
       title: "Get a system",
-      description: "Full details of one system: description, lifecycle, owners, the use cases it supports and the artifacts built on it.",
+      description:
+        "Full details of one system: description, lifecycle, owners, how to get help with it (a support email or request form), the use cases it supports and the artifacts built on it.",
       inputSchema: { system: ref("system") },
       annotations: readOnly,
     },
     tool(async ({ system }: { system: string }) => {
-      const { owners, useCases: ucs, artifacts: arts, ...rest } = await systems.getSystem(ctx, (await systemRef(ctx, system)).id);
+      const full = await systems.getSystem(ctx, (await systemRef(ctx, system)).id);
+      const { owners, useCases: ucs, artifacts: arts, supportKind, supportContact, supportTeamId, supportTeam, canManageSupport, ...rest } = full;
       return {
         ...slim(rest),
         url: link(`/systems/${rest.id}`),
+        support: supportOf(full),
         owners: owners.map((o) => ({ personId: o.personId, name: o.name, email: o.email, role: o.role, patchAccess: o.access })),
         useCases: ucs.map((u) => ({ id: u.id, title: u.title, status: u.status, url: link(`/use-cases/${u.id}`) })),
         artifacts: arts.map((x) => ({ id: x.id, name: x.name, type: x.type, status: x.status, owner: x.ownerName, url: link(`/artifacts/${x.id}`) })),
@@ -195,7 +211,7 @@ export function createMcpServer(ctx: Ctx) {
     {
       title: "Find owners",
       description:
-        "Who owns a system (its business, technical, admin and champion owners), or, given a person, which systems and artifacts they own. Pass exactly one of system or person.",
+        "Who owns a system (its business, technical, admin and champion owners, and where to ask for help), or, given a person, which systems and artifacts they own. Pass exactly one of system or person.",
       inputSchema: { system: ref("system").optional(), person: ref("person").optional() },
       annotations: readOnly,
     },
@@ -206,6 +222,7 @@ export function createMcpServer(ctx: Ctx) {
         const full = await systems.getSystem(ctx, s.id);
         return {
           system: { id: full.id, name: full.name, url: link(`/systems/${full.id}`) },
+          support: supportOf(full),
           owners: full.owners.map((o) => ({
             personId: o.personId,
             name: o.name,
@@ -412,6 +429,10 @@ async function handleOAuthClaims(req: Request, claims: Record<string, unknown>) 
   const clientId = claims.azp ?? claims.client_id;
   if (typeof claims.sub !== "string" || typeof orgId !== "string" || typeof clientId !== "string") {
     return jsonRpcError(401, "This access token isn't for a Patch organization. Reconnect to Patch.", { "www-authenticate": `Bearer error="invalid_token"` });
+  }
+  // Disconnecting an app in Settings removes its consent: refuse its tokens at once.
+  if (!(await isConnectionActive(db, { userId: claims.sub, orgId, clientId }))) {
+    return jsonRpcError(401, "This app was disconnected from Patch. Reconnect to keep using it.", { "www-authenticate": `Bearer error="invalid_token"` });
   }
   const scopes = typeof claims.scope === "string" ? claims.scope.split(" ") : [];
   const ctx = await ctxFromOAuth(db, { userId: claims.sub, orgId, clientId, scopes });

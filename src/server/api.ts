@@ -3,6 +3,7 @@ import * as aiCouncil from "../core/ai-council.ts";
 import * as aiInventory from "../core/ai-inventory.ts";
 import * as aiRequests from "../core/ai-requests.ts";
 import * as artifacts from "../core/artifacts.ts";
+import * as connectedApps from "../core/connected-apps.ts";
 import { listAudit } from "../core/audit.ts";
 import * as members from "../core/members.ts";
 import * as people from "../core/people.ts";
@@ -67,6 +68,9 @@ export const api = new Hono<Env>()
     await systems.deleteSystem(ctxOf(c), c.req.param("id"));
     return c.body(null, 204);
   })
+  .put("/systems/:id/support", async (c) =>
+    c.json({ data: await systems.setSystemSupport(ctxOf(c), c.req.param("id"), await body(c)) }),
+  )
   .post("/systems/:id/owners", async (c) =>
     c.json({ data: await systems.addSystemOwner(ctxOf(c), c.req.param("id"), await body(c)) }, 201),
   )
@@ -229,6 +233,13 @@ export const api = new Hono<Env>()
       }),
     }),
   )
+
+  // Connected apps (MCP clients the calling user signed in to)
+  .get("/connected-apps", async (c) => c.json({ data: await connectedApps.listConnectedApps(ctxOf(c)) }))
+  .delete("/connected-apps/:id", async (c) => {
+    await connectedApps.disconnectApp(ctxOf(c), c.req.param("id"));
+    return c.body(null, 204);
+  })
 
   // API tokens (for the calling user)
   .get("/tokens", async (c) => c.json({ data: await tokens.listApiTokens(ctxOf(c)) }))
