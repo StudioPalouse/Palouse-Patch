@@ -117,6 +117,23 @@ export const auth = betterAuth({
   // OAuth access tokens are JWTs signed by the jwt plugin. Its own /token
   // endpoint would hand out session JWTs signed with the same key, so it's off.
   disabledPaths: ["/token"],
+  // The admin center signs in on its own host (PATCH_ADMIN_HOST).
+  trustedOrigins: config.adminHost ? [`https://${config.adminHost}`] : [],
+  // Only the admin center asks for verification (master admins need a verified address).
+  emailVerification: {
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendMail(
+        actionEmail({
+          to: user.email,
+          subject: "Verify your email address for Patch",
+          intro: `Confirm that ${user.email} is your address. The link expires in one hour.`,
+          action: "Verify email address",
+          url,
+          outro: "If you didn't ask for this, you can ignore this email.",
+        }),
+      );
+    },
+  },
   emailAndPassword: {
     enabled: true,
     disableSignUp: !config.allowSignup,

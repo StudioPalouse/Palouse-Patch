@@ -10,6 +10,7 @@ Patch is an open source, lightweight catalog of the systems your business runs o
 - **AI governance**: team members request AI tools, features and agents; your AI council reviews them through ordered stages chosen by risk tier; approved tools land in an AI inventory with capability rulings, usage and team adoption
 - **Roles**: admins can change anything; a system's owners can change that system; everyone else can see everything, request AI tools, and submit use cases and artifacts for an owner to approve (see [Roles](#roles))
 - **Activity log**: every change, who made it, and when
+- **Admin center** for whoever runs the install: every organization that has signed up, with suspend, rename, delete, member management and a read-only, logged view of each catalog (`PATCH_PLATFORM_ADMINS`, `PATCH_ADMIN_HOST`)
 - **Dark mode**: follows the system setting, or pick light or dark from the header
 - **REST API and MCP server**, so scripts and AI assistants like Claude and Microsoft Copilot can use Patch. Assistants connect by signing in (OAuth), or with a personal API token (read-only or read and write)
 

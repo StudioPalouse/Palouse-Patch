@@ -7,6 +7,7 @@ import { ZodError } from "zod";
 import { sql } from "../db/client.ts";
 import { AppError } from "../core/errors.ts";
 import { api } from "./api.ts";
+import { admin, isAdminHost } from "./admin.ts";
 import { auth, mcpOAuthEnabled } from "./auth.ts";
 import { config } from "./config.ts";
 import { handleMcp } from "./mcp.ts";
@@ -29,7 +30,7 @@ export function createApp() {
     return c.json({ ok: true });
   });
 
-  app.get("/api/config", (c) => c.json({ allowSignup: config.allowSignup, mailEnabled: !!config.resendApiKey, requireWorkEmail: config.requireWorkEmail }));
+  app.get("/api/config", (c) => c.json({ allowSignup: config.allowSignup, mailEnabled: !!config.resendApiKey, requireWorkEmail: config.requireWorkEmail, adminHost: config.adminHost ?? null }));
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
   // OAuth discovery for MCP clients. Better Auth serves the protected resource
   // metadata (/.well-known/oauth-protected-resource[/mcp]) and the
@@ -49,12 +50,18 @@ export function createApp() {
   }
   app.get("/.well-known/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
   app.route("/api/v1", api);
+  app.route("/api/admin", admin);
   app.all("/mcp", handleMcp);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
 
   // Single page app: static assets, then index.html for client-side routes.
   if (existsSync(webRoot)) {
     const indexHtml = readFileSync(`${webRoot}/index.html`, "utf8");
+    // The admin host opens on the admin center.
+    app.get("/", async (c, next) => {
+      if (config.adminHost && isAdminHost(c.req.header("host"))) return c.redirect("/admin");
+      await next();
+    });
     app.use("/assets/*", serveStatic({ root: webRoot }));
     app.use("*", serveStatic({ root: webRoot }));
     app.get("*", (c) => c.html(indexHtml));

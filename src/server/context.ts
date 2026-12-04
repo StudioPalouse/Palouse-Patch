@@ -5,6 +5,11 @@ import { member } from "../db/schema.ts";
 import type { Ctx, OrgRole } from "../core/context.ts";
 import { AppError } from "../core/errors.ts";
 import { ctxFromApiToken } from "../core/tokens.ts";
+import { isOrgSuspended, SUSPENDED_MESSAGE } from "../core/platform.ts";
+
+async function refuseSuspended(orgId: string) {
+  if (await isOrgSuspended(db, orgId)) throw new AppError(403, "org_suspended", SUSPENDED_MESSAGE);
+}
 import { auth } from "./auth.ts";
 
 export type Env = { Variables: { ctx: Ctx } };
@@ -18,6 +23,7 @@ export const requireOrg: MiddlewareHandler<Env> = async (c, next) => {
   if (header?.toLowerCase().startsWith("bearer ")) {
     const ctx = await ctxFromApiToken(db, header.slice(7).trim());
     if (!ctx) throw new AppError(401, "unauthorized", "Invalid or expired API token");
+    await refuseSuspended(ctx.orgId);
     c.set("ctx", ctx);
     return next();
   }
@@ -31,6 +37,7 @@ export const requireOrg: MiddlewareHandler<Env> = async (c, next) => {
     .from(member)
     .where(and(eq(member.organizationId, orgId), eq(member.userId, session.user.id)));
   if (!membership) throw new AppError(403, "forbidden", "You are not a member of this organization");
+  await refuseSuspended(orgId);
   c.set("ctx", {
     db,
     orgId,

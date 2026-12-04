@@ -724,3 +724,49 @@ export const aiTeamRollouts = pgTable(
   },
   (t) => [primaryKey({ columns: [t.systemId, t.teamId] })],
 );
+
+// ---------------------------------------------------------------------------
+// Platform administration (the admin center). Not tenant data: these tables
+// describe the Patch install itself and are only reached through
+// src/core/platform.ts by master admins.
+// ---------------------------------------------------------------------------
+
+/** Master admins added in the admin center. Addresses in PATCH_PLATFORM_ADMINS are admins too, without a row. */
+export const platformAdmins = pgTable(
+  "platform_admins",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    addedByUserId: text("added_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("platform_admins_email_idx").on(sql`lower(${t.email})`)],
+);
+
+/** Everything master admins do or look at, including read-only views of an org's catalog. */
+export const platformAudit = pgTable(
+  "platform_audit",
+  {
+    id: id(),
+    actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+    actorLabel: text("actor_label").notNull(),
+    action: text("action").notNull(),
+    /** Kept as text so the record survives the org being deleted. */
+    organizationId: text("organization_id"),
+    organizationName: text("organization_name"),
+    summary: text("summary").notNull(),
+    details: jsonb("details"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("platform_audit_created_idx").on(t.createdAt), index("platform_audit_org_idx").on(t.organizationId)],
+);
+
+/** A suspended org: nobody can use it (browser, API tokens or MCP) until a master admin reactivates it. */
+export const organizationSuspensions = pgTable("organization_suspensions", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  reason: text("reason"),
+  suspendedByUserId: text("suspended_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
