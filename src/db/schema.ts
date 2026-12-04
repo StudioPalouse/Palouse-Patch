@@ -378,6 +378,11 @@ export const systems = pgTable(
     criticality: text("criticality").notNull().default("medium"),
     /** True for creation platforms (Power Automate, Appian, Nintex...) that host artifacts. */
     isPlatform: boolean("is_platform").notNull().default(false),
+    /** How people ask for help: `email` (support_contact is an address) or `form` (a request form URL). Null when not set up. */
+    supportKind: text("support_kind"),
+    supportContact: text("support_contact"),
+    /** The team that supports the system, if one is named. */
+    supportTeamId: text("support_team_id").references(() => teams.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

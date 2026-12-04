@@ -1,11 +1,63 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Card, ErrorBanner, Field, FormActions, Input, PageHeader, Reveal, Select } from "../components/ui.tsx";
-import { api, type ApiToken } from "../lib/api.ts";
+import { Badge, Button, Card, ErrorBanner, Field, FormActions, Input, PageHeader, Reveal, Select } from "../components/ui.tsx";
+import { api, type ApiToken, type ConnectedApp } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { AiCouncilCard } from "../components/ai-cards.tsx";
 import { useNewPassword } from "../components/new-password.tsx";
 import { timeAgo } from "../lib/format.ts";
+
+function ConnectedAppsCard() {
+  const qc = useQueryClient();
+  const apps = useQuery({ queryKey: ["connected-apps"], queryFn: () => api.get<ConnectedApp[]>("/connected-apps") });
+  const disconnect = useMutation({
+    mutationFn: (id: string) => api.del(`/connected-apps/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["connected-apps"] }),
+  });
+
+  return (
+    <Card title="Connected apps">
+      <p className="mb-4 text-sm text-stone-500">
+        AI assistants and other apps you've allowed to use Patch as you, in this organization. Disconnect an app to stop it at once; it will have to ask again.
+      </p>
+      <ErrorBanner error={apps.error ?? disconnect.error} />
+      {apps.data?.length === 0 ? (
+        <p className="text-sm text-stone-500">
+          No apps are connected. To connect an AI assistant, add <code className="text-xs">/mcp</code> as a remote MCP server in the assistant and sign in when it asks.
+        </p>
+      ) : (
+        <>
+          <ul className="divide-y divide-stone-100">
+            {apps.data?.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-stone-800">{a.name}</span>
+                    <Badge value={a.access === "write" ? "restricted" : undefined}>{a.access === "write" ? "Read and write" : "Read only"}</Badge>
+                  </div>
+                  <div className="text-xs text-stone-500">
+                    {a.verifiedDomain ? `Identified by ${a.verifiedDomain}` : "Named itself; not verified by a domain"} · connected {timeAgo(a.connectedAt)}
+                    {a.lastActiveAt ? ` · last signed in ${timeAgo(a.lastActiveAt)}` : ""}
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  disabled={disconnect.isPending}
+                  onClick={() => confirm(`Disconnect ${a.name}? It will stop working with Patch until you connect it again.`) && disconnect.mutate(a.id)}
+                >
+                  Disconnect
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {!!apps.data?.length && (
+            <p className="mt-3 text-xs text-stone-500">Disconnecting doesn't undo changes an app already made; those stay in Activity under your name.</p>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
 
 function TokensCard() {
   const qc = useQueryClient();
@@ -283,6 +335,7 @@ export function SettingsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <AccountCard />
         <MembersCard />
+        <ConnectedAppsCard />
         <TokensCard />
         <AiCouncilCard />
       </div>

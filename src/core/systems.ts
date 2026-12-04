@@ -1,15 +1,17 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import { artifacts, people, systemOwners, systems, useCaseSystems, useCases } from "../db/schema.ts";
+import { artifacts, people, systemOwners, systems, teams, useCaseSystems, useCases } from "../db/schema.ts";
 import {
   label,
   systemInput,
   systemOwnerInput,
+  systemSupportInput,
   type SystemInput,
   type SystemOwnerInput,
+  type SystemSupportInput,
 } from "../shared/domain.ts";
 import { diff, recordAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
-import { mapDbError, notFound } from "./errors.ts";
+import { badRequest, forbidden, mapDbError, notFound } from "./errors.ts";
 import { personAccess } from "./people.ts";
 import { textSearch } from "./util.ts";
 
@@ -94,8 +96,13 @@ export async function getSystem(ctx: Ctx, id: string) {
       .where(eq(artifacts.systemId, id))
       .orderBy(asc(artifacts.name)),
   ]);
+  const supportTeam = system.supportTeamId
+    ? ((await ctx.db.query.teams.findFirst({ where: eq(teams.id, system.supportTeamId), columns: { id: true, name: true } })) ?? null)
+    : null;
   return {
     ...system,
+    supportTeam,
+    canManageSupport: await canManageSupport(ctx, id),
     owners,
     useCases: linkedUseCases.map((r) => r.useCase),
     artifacts: systemArtifacts.map((r) => ({ ...r.artifact, ownerName: r.ownerName })),
@@ -213,5 +220,57 @@ export async function removeSystemOwner(ctx: Ctx, systemId: string, ownershipId:
       summary: `Removed ${person?.name ?? "owner"} as ${label(row.role).toLowerCase()} of "${system?.name}"`,
       changes: { ownerRemoved: { personId: row.personId, role: row.role } },
     });
+  });
+}
+
+/**
+ * Org admins and owners can set a system's support route, and so can anyone
+ * named as one of the system's owners (through their People record).
+ */
+export async function canManageSupport(ctx: Ctx, systemId: string) {
+  if (ctx.role === "admin" || ctx.role === "owner") return true;
+  const [row] = await ctx.db
+    .select({ id: systemOwners.id })
+    .from(systemOwners)
+    .innerJoin(people, eq(people.id, systemOwners.personId))
+    .where(
+      and(
+        eq(systemOwners.systemId, systemId),
+        eq(systemOwners.organizationId, ctx.orgId),
+        eq(people.userId, ctx.actor.userId),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
+/** Set or remove where people go for help with a system: an email address or a request form. */
+export async function setSystemSupport(ctx: Ctx, id: string, input: SystemSupportInput) {
+  const data = systemSupportInput.parse(input);
+  return ctx.db.transaction(async (tx) => {
+    const before = await tx.query.systems.findFirst({
+      where: and(eq(systems.id, id), eq(systems.organizationId, ctx.orgId)),
+    });
+    if (!before) throw notFound("System");
+    if (!(await canManageSupport(ctx, id))) {
+      throw forbidden("Only admins and this system's owners can change how people get help with it");
+    }
+    if (data.supportTeamId) {
+      const team = await tx.query.teams.findFirst({
+        where: and(eq(teams.id, data.supportTeamId), eq(teams.organizationId, ctx.orgId)),
+      });
+      if (!team) throw badRequest("Choose a team from your organization", { fields: { teamId: "Team not found" } });
+    }
+    const [row] = await tx.update(systems).set(data).where(eq(systems.id, id)).returning();
+    await recordAudit(tx, ctx, {
+      action: "update",
+      entityType: "system",
+      entityId: id,
+      summary: data.supportKind
+        ? `Set how to get help with "${row!.name}" (${data.supportKind === "email" ? "email" : "request form"})`
+        : `Removed the support route for "${row!.name}"`,
+      changes: diff(before, row!),
+    });
+    return row!;
   });
 }

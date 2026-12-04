@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LifeBuoy } from "lucide-react";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { CRITICALITIES, LIFECYCLES, OWNER_ROLES, label } from "../../shared/domain.ts";
+import { CRITICALITIES, LIFECYCLES, OWNER_ROLES, label, supportHref, supportProvider, type SupportKind } from "../../shared/domain.ts";
 import {
   Row,
   AccessBadge,
@@ -29,7 +30,7 @@ import {
 } from "../components/ui.tsx";
 import { ActivityFeed } from "./activity.tsx";
 import { AiSystemCard } from "../components/ai-cards.tsx";
-import { api, qs, type Person, type System, type SystemDetail } from "../lib/api.ts";
+import { ApiError, api, qs, type Person, type System, type SystemDetail, type Team } from "../lib/api.ts";
 import { useDebounced, useDelete, useEntityForm } from "../lib/hooks.ts";
 
 export function SystemsPage() {
@@ -200,6 +201,140 @@ function OwnersCard({ system }: { system: SystemDetail }) {
   );
 }
 
+/** "Get help" for a system: opens an email to its help address or its request form in a new tab. */
+function GetHelpButton({ system }: { system: SystemDetail }) {
+  const href = supportHref(system);
+  if (!href) return null;
+  const isForm = system.supportKind === "form";
+  return (
+    <a
+      href={href}
+      {...(isForm ? { target: "_blank", rel: "noreferrer noopener" } : {})}
+      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-control-border bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
+    >
+      <LifeBuoy size={16} strokeWidth={1.75} aria-hidden />
+      Get help
+      {isForm && <span className="sr-only"> (opens in a new tab)</span>}
+    </a>
+  );
+}
+
+function SupportCard({ system }: { system: SystemDetail }) {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<SupportKind>(system.supportKind ?? "email");
+  const [contact, setContact] = useState(system.supportContact ?? "");
+  const [teamId, setTeamId] = useState(system.supportTeamId ?? "");
+  const teams = useQuery({ queryKey: ["teams", ""], queryFn: () => api.get<Team[]>("/teams"), enabled: system.canManageSupport });
+  const reset = () => {
+    setKind(system.supportKind ?? "email");
+    setContact(system.supportContact ?? "");
+    setTeamId(system.supportTeamId ?? "");
+  };
+  const save = useMutation({
+    mutationFn: (body: { kind: SupportKind | null; contact?: string; teamId?: string }) => api.put(`/systems/${system.id}/support`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["system", system.id] }),
+  });
+  const fieldErrors = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
+  const provider = system.supportKind === "form" ? supportProvider(system.supportContact) : null;
+  const configured = !!system.supportKind && !!system.supportContact;
+
+  const form = (close: () => void) => (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({ kind, contact, teamId }, { onSuccess: close });
+      }}
+    >
+      <Field label="People ask for help by">
+        <Select value={kind} onChange={(e) => setKind(e.target.value as SupportKind)}>
+          <option value="email">Emailing a help address</option>
+          <option value="form">Filling in a request form</option>
+        </Select>
+      </Field>
+      {kind === "email" ? (
+        <Field label="Help address" error={fieldErrors.contact} hint="The supporting team's shared inbox, not one person">
+          <Input type="email" required value={contact} onChange={(e) => setContact(e.target.value)} placeholder="help@example.com" />
+        </Field>
+      ) : (
+        <Field label="Request form link" error={fieldErrors.contact} hint="A Zendesk, ServiceNow, Jira Service Management or other request form">
+          <Input type="url" required value={contact} onChange={(e) => setContact(e.target.value)} placeholder="https://" />
+        </Field>
+      )}
+      <Field label="Supporting team (optional)">
+        <Select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+          <option value="">No team named</option>
+          {teams.data?.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <FormActions
+        label="Save"
+        saving={save.isPending}
+        onCancel={() => {
+          reset();
+          save.reset();
+          close();
+        }}
+      />
+      {configured && (
+        <div className="border-t border-stone-100 pt-3">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={save.isPending}
+            onClick={() => confirm(`Remove the support route for ${system.name}?`) && save.mutate({ kind: null }, { onSuccess: close })}
+          >
+            Remove support route
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+
+  return (
+    <Card title="Get help">
+      <ErrorBanner error={Object.keys(fieldErrors).length ? null : save.error} />
+      {configured ? (
+        <div className="mb-4 space-y-1 text-sm">
+          {system.supportKind === "email" ? (
+            <p className="text-stone-700">
+              Email{" "}
+              <a href={supportHref(system)!} className="break-all text-leaf-700 underline-offset-2 hover:underline">
+                {system.supportContact}
+              </a>
+            </p>
+          ) : (
+            <p className="text-stone-700">
+              <ExternalLink href={system.supportContact!}>{provider ? `${provider} request form` : "Request form"}</ExternalLink>
+            </p>
+          )}
+          <p className="text-xs text-stone-500">
+            {system.supportTeam ? (
+              <>
+                Supported by <TextLink to={`/teams/${system.supportTeam.id}`}>{system.supportTeam.name}</TextLink>
+              </>
+            ) : (
+              "No supporting team named"
+            )}
+          </p>
+        </div>
+      ) : (
+        <p className="mb-4 text-sm text-amber-700">
+          No support route yet.{" "}
+          {system.canManageSupport
+            ? "Add a help address or a request form so people know where to go when something breaks."
+            : "An admin or one of this system's owners can add one."}
+        </p>
+      )}
+      {system.canManageSupport && <Reveal label={configured ? "Change" : "Set up support"}>{form}</Reveal>}
+    </Card>
+  );
+}
+
 export function SystemDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const system = useQuery({ queryKey: ["system", id], queryFn: () => api.get<SystemDetail>(`/systems/${id}`) });
@@ -222,6 +357,7 @@ export function SystemDetailPage() {
         }
         actions={
           <>
+            <GetHelpButton system={s} />
             <LinkButton to={`/systems/${id}/edit`} variant="secondary">
               Edit
             </LinkButton>
@@ -284,6 +420,7 @@ export function SystemDetailPage() {
           )}
         </div>
         <div className="space-y-6">
+          <SupportCard key={`${s.supportKind}:${s.supportContact}:${s.supportTeamId}`} system={s} />
           <OwnersCard system={s} />
           <Card title="Recent activity">
             <ActivityFeed entityType="system" entityId={id} limit={8} compact />
