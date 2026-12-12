@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  ArrowDownUp,
   Building2,
   ChevronDown,
   ClipboardCheck,
@@ -68,6 +69,7 @@ const NAV: NavGroup[] = [
     items: [
       { to: "/people", label: "People", icon: User },
       { to: "/teams", label: "Teams", icon: Users },
+      { to: "/import-export", label: "Import and export", icon: ArrowDownUp },
     ],
   },
 ];

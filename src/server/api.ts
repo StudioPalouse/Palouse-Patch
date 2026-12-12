@@ -4,6 +4,7 @@ import * as aiInventory from "../core/ai-inventory.ts";
 import * as aiRequests from "../core/ai-requests.ts";
 import * as artifacts from "../core/artifacts.ts";
 import * as connectedApps from "../core/connected-apps.ts";
+import * as csv from "../core/csv-transfer.ts";
 import { listAudit } from "../core/audit.ts";
 import * as members from "../core/members.ts";
 import * as people from "../core/people.ts";
@@ -63,6 +64,28 @@ export const api = new Hono<Env>()
         limit: Number(c.req.query("limit") ?? 50),
       }),
     });
+  })
+
+  // CSV export (anyone in the org) and import (admins). Import previews unless `apply` is true.
+  .get("/export/:file", async (c) => {
+    const m = /^(.+?)(-template)?\.csv$/.exec(c.req.param("file"));
+    const dataset = m?.[1] ?? "";
+    if (!csv.isDataset(dataset)) throw new AppError(404, "not_found", "Not found");
+    const text = m![2] ? csv.templateCsv(dataset) : await csv.exportCsv(ctxOf(c), dataset);
+    const day = new Date().toISOString().slice(0, 10);
+    // The byte order mark tells Excel the file is UTF-8.
+    return c.body(`\uFEFF${text}`, 200, {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="patch-${dataset}${m![2] ? "-template" : `-${day}`}.csv"`,
+      "cache-control": "no-store",
+    });
+  })
+  .post("/import/:dataset", async (c) => {
+    const dataset = c.req.param("dataset");
+    if (!csv.isDataset(dataset)) throw new AppError(404, "not_found", "Not found");
+    const b = await body(c);
+    if (typeof b?.csv !== "string") throw new AppError(400, "bad_request", "Send the file's text as `csv`");
+    return c.json({ data: await csv.importCsv(ctxOf(c), dataset, b.csv, { dryRun: b.apply !== true }) });
   })
 
   // Systems
