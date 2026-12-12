@@ -363,13 +363,46 @@ export const people = pgTable(
   ],
 );
 
-/** A tool or application the business uses. */
+/**
+ * A company the business buys from. One vendor can supply many systems and
+ * services (Microsoft: Teams, Copilot, Microsoft 365). The contact is someone
+ * at the vendor, like an account manager; internal people go in Owners.
+ */
+export const vendors = pgTable(
+  "vendors",
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text("name").notNull(),
+    website: text("website"),
+    /** The vendor's own status page, used for its systems that don't name one. */
+    statusPageUrl: text("status_page_url"),
+    /** Where the vendor publishes security advisories or its trust center. */
+    securityUrl: text("security_url"),
+    contactName: text("contact_name"),
+    contactEmail: text("contact_email"),
+    contactPhone: text("contact_phone"),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("vendors_org_name_idx").on(t.organizationId, sql`lower(${t.name})`)],
+);
+
+/**
+ * A tool or application the business uses (`kind: system`), or an outside
+ * service it relies on, like a 401(k) provider or cap table (`kind: service`).
+ */
 export const systems = pgTable(
   "systems",
   {
     id: id(),
     organizationId: orgId(),
     name: text("name").notNull(),
+    /** `system` or `service`. */
+    kind: text("kind").notNull().default("system"),
+    vendorId: text("vendor_id").references(() => vendors.id, { onDelete: "set null" }),
+    /** The vendor's name, kept in step with `vendor_id` so search and lists don't need a join. */
     vendor: text("vendor"),
     category: text("category"),
     description: text("description"),
@@ -383,10 +416,84 @@ export const systems = pgTable(
     supportContact: text("support_contact"),
     /** The team that supports the system, if one is named. */
     supportTeamId: text("support_team_id").references(() => teams.id, { onDelete: "set null" }),
+    /** Where the vendor posts outages for this system. Falls back to the vendor's status page. */
+    statusPageUrl: text("status_page_url"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("systems_org_name_idx").on(t.organizationId, sql`lower(${t.name})`)],
+  (t) => [
+    uniqueIndex("systems_org_name_idx").on(t.organizationId, sql`lower(${t.name})`),
+    index("systems_vendor_idx").on(t.vendorId),
+  ],
+);
+
+/**
+ * Status updates posted by a system's owners during an outage or maintenance.
+ * The latest update is the system's current status; posting `operational`
+ * ends the issue.
+ */
+export const systemUpdates = pgTable(
+  "system_updates",
+  {
+    id: id(),
+    organizationId: orgId(),
+    systemId: text("system_id")
+      .notNull()
+      .references(() => systems.id, { onDelete: "cascade" }),
+    status: text("status").notNull(),
+    message: text("message").notNull(),
+    authorUserId: text("author_user_id").references(() => user.id, { onDelete: "set null" }),
+    authorLabel: text("author_label").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("system_updates_system_idx").on(t.systemId, t.createdAt)],
+);
+
+/** A security incident logged by admins, often a public one at a vendor (a breach, a zero-day). */
+export const securityIncidents = pgTable(
+  "security_incidents",
+  {
+    id: id(),
+    organizationId: orgId(),
+    title: text("title").notNull(),
+    description: text("description"),
+    severity: text("severity").notNull().default("medium"),
+    /** `investigating`, `monitoring` or `resolved`. */
+    status: text("status").notNull().default("investigating"),
+    /** When it happened or was disclosed. */
+    occurredOn: date("occurred_on"),
+    vendorId: text("vendor_id").references(() => vendors.id, { onDelete: "set null" }),
+    /** Advisory, news article or CVE link. */
+    sourceUrl: text("source_url"),
+    /** CVE or advisory IDs, free text. */
+    references: text("references"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("security_incidents_org_idx").on(t.organizationId, t.status), index("security_incidents_vendor_idx").on(t.vendorId)],
+);
+
+/** How an incident affects one system, and what the vendor said about it. */
+export const incidentImpacts = pgTable(
+  "incident_impacts",
+  {
+    id: id(),
+    organizationId: orgId(),
+    incidentId: text("incident_id")
+      .notNull()
+      .references(() => securityIncidents.id, { onDelete: "cascade" }),
+    systemId: text("system_id")
+      .notNull()
+      .references(() => systems.id, { onDelete: "cascade" }),
+    /** `unknown`, `not_affected`, `affected` or `mitigated`. */
+    impact: text("impact").notNull().default("unknown"),
+    vendorResponse: text("vendor_response"),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("incident_impacts_unique_idx").on(t.incidentId, t.systemId), index("incident_impacts_system_idx").on(t.systemId)],
 );
 
 export const systemOwners = pgTable(

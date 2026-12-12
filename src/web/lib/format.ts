@@ -18,7 +18,7 @@ export const slugify = (s: string) =>
     .slice(0, 48);
 
 export const entityPath = (type: string, id: string) =>
-  ({ system: `/systems/${id}`, use_case: `/use-cases/${id}`, artifact: `/artifacts/${id}`, person: `/people/${id}`, team: `/teams/${id}`, ai_request: `/ai/requests/${id}`, ai_council: `/settings#ai-council` })[
+  ({ system: `/systems/${id}`, use_case: `/use-cases/${id}`, artifact: `/artifacts/${id}`, person: `/people/${id}`, team: `/teams/${id}`, ai_request: `/ai/requests/${id}`, ai_council: `/settings#ai-council`, vendor: `/vendors/${id}`, incident: `/incidents/${id}` })[
     type
   ] ?? "/";
 

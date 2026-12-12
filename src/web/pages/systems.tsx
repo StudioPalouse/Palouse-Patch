@@ -1,8 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LifeBuoy } from "lucide-react";
-import { useParams } from "@tanstack/react-router";
+import { Activity, LifeBuoy } from "lucide-react";
+import { useParams, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
-import { CRITICALITIES, LIFECYCLES, OWNER_ROLES, label, supportHref, supportProvider, type SupportKind } from "../../shared/domain.ts";
+import {
+  CRITICALITIES,
+  LIFECYCLES,
+  OWNER_ROLES,
+  SYSTEM_STATUSES,
+  label,
+  supportHref,
+  supportProvider,
+  type SupportKind,
+  type SystemKind,
+} from "../../shared/domain.ts";
 import {
   Row,
   AccessBadge,
@@ -31,28 +41,56 @@ import {
 import { ActivityFeed } from "./activity.tsx";
 import { AiSystemCard } from "../components/ai-cards.tsx";
 import { useMe } from "./ai.tsx";
-import { ApiError, api, qs, type Person, type System, type SystemDetail, type Team } from "../lib/api.ts";
+import { ApiError, api, qs, type CurrentStatus, type Person, type System, type SystemDetail, type Team, type Vendor } from "../lib/api.ts";
+import { timeAgo } from "../lib/format.ts";
 import { useDebounced, useDelete, useEntityForm } from "../lib/hooks.ts";
 
-export function SystemsPage() {
+/** Systems and services share pages; the kind decides the words and the base path. */
+export const KIND_COPY = {
+  system: {
+    title: "Systems",
+    one: "system",
+    base: "/systems",
+    subtitle: "The tools and applications your organization runs on.",
+    add: "Add system",
+    first: "Add your first system",
+    empty: "Start with the tools people ask about most: your CRM, ERP, collaboration suite and automation platforms.",
+  },
+  service: {
+    title: "Services",
+    one: "service",
+    base: "/services",
+    subtitle: "Outside services your organization relies on, like retirement plans, payroll and equity management.",
+    add: "Add service",
+    first: "Add your first service",
+    empty: "Add the providers people need during an outage: your 401(k) or pension provider, payroll, benefits and cap table.",
+  },
+} as const;
+
+export const pathOf = (s: { id: string; kind?: string }) => `${s.kind === "service" ? "/services" : "/systems"}/${s.id}`;
+
+/** A small badge for an open status issue (outage, degraded, maintenance). */
+export function StatusBadge({ status }: { status: CurrentStatus | null | undefined }) {
+  if (!status) return null;
+  return <Badge value={status.status} />;
+}
+
+export function SystemsPage({ kind = "system" }: { kind?: SystemKind }) {
+  const copy = KIND_COPY[kind];
   const [q, setQ] = useState("");
   const [lifecycle, setLifecycle] = useState("");
   const debounced = useDebounced(q);
   const isAdmin = !!useMe().data?.isAdmin;
   const systems = useQuery({
-    queryKey: ["systems", debounced, lifecycle],
-    queryFn: () => api.get<System[]>(`/systems${qs({ q: debounced, lifecycle })}`),
+    queryKey: ["systems", debounced, lifecycle, kind],
+    queryFn: () => api.get<System[]>(`/systems${qs({ q: debounced, lifecycle, kind })}`),
   });
 
   return (
     <>
-      <PageHeader
-        title="Systems"
-        subtitle="The tools and applications your organization runs on."
-        actions={isAdmin && <LinkButton to="/systems/new">Add system</LinkButton>}
-      />
+      <PageHeader title={copy.title} subtitle={copy.subtitle} actions={isAdmin && <LinkButton to={`${copy.base}/new`}>{copy.add}</LinkButton>} />
       <div className="mb-4 flex flex-wrap gap-2">
-        <SearchInput value={q} onChange={setQ} placeholder="Filter systems…" />
+        <SearchInput value={q} onChange={setQ} placeholder={`Filter ${copy.title.toLowerCase()}…`} />
         <div className="w-44">
           <EnumSelect aria-label="Lifecycle" values={LIFECYCLES} value={lifecycle} onChange={setLifecycle} allowEmpty emptyLabel="Any lifecycle" />
         </div>
@@ -61,19 +99,17 @@ export function SystemsPage() {
         <Loading />
       ) : systems.data?.length === 0 ? (
         <EmptyState
-          title={q || lifecycle ? "No systems match" : "No systems yet"}
-          action={isAdmin && !q && !lifecycle && <LinkButton to="/systems/new">Add your first system</LinkButton>}
+          title={q || lifecycle ? `No ${copy.title.toLowerCase()} match` : `No ${copy.title.toLowerCase()} yet`}
+          action={isAdmin && !q && !lifecycle && <LinkButton to={`${copy.base}/new`}>{copy.first}</LinkButton>}
         >
-          {isAdmin
-            ? "Start with the tools people ask about most: your CRM, ERP, collaboration suite and automation platforms."
-            : "An admin adds systems to Patch."}
+          {isAdmin ? copy.empty : `An admin adds ${copy.title.toLowerCase()} to Patch.`}
         </EmptyState>
       ) : (
-        <Table head={["Name", "Owners", "Lifecycle", "Criticality", "Use cases", "Artifacts"]}>
+        <Table head={kind === "service" ? ["Name", "Owners", "Status", "Lifecycle", "Criticality"] : ["Name", "Owners", "Status", "Lifecycle", "Criticality", "Use cases", "Artifacts"]}>
           {systems.data?.map((s) => (
-            <Row key={s.id} to={`/systems/${s.id}`}>
+            <Row key={s.id} to={pathOf(s)}>
               <Td>
-                <TextLink to={`/systems/${s.id}`}>{s.name}</TextLink>
+                <TextLink to={pathOf(s)}>{s.name}</TextLink>
                 <div className="text-xs text-stone-500">
                   {[s.vendor, s.category].filter(Boolean).join(" · ")}
                   {s.isPlatform && <span className="ml-1 text-leaf-700">· Platform</span>}
@@ -82,20 +118,29 @@ export function SystemsPage() {
               <Td className="text-stone-600">
                 {s.owners?.length ? [...new Set(s.owners.map((o) => o.name))].join(", ") : <span className="text-amber-700">No owner</span>}
               </Td>
+              <Td>{s.currentStatus ? <StatusBadge status={s.currentStatus} /> : <Badge value="operational" />}</Td>
               <Td>
                 <Badge value={s.lifecycle} />
               </Td>
               <Td>
                 <Badge value={s.criticality} />
               </Td>
-              <Td className="text-stone-600">{s.useCaseCount}</Td>
-              <Td className="text-stone-600">{s.artifactCount}</Td>
+              {kind === "system" && (
+                <>
+                  <Td className="text-stone-600">{s.useCaseCount}</Td>
+                  <Td className="text-stone-600">{s.artifactCount}</Td>
+                </>
+              )}
             </Row>
           ))}
         </Table>
       )}
     </>
   );
+}
+
+export function ServicesPage() {
+  return <SystemsPage kind="service" />;
 }
 
 const NEW_PERSON = "__new__";
@@ -135,7 +180,7 @@ function OwnersCard({ system }: { system: SystemDetail }) {
       <ErrorBanner error={add.error ?? remove.error} />
       {system.owners.length === 0 ? (
         <p className="mb-4 text-sm text-amber-700">
-          Nobody owns this system yet.{" "}
+          Nobody owns this {system.kind} yet.{" "}
           {system.canEdit ? "Add a business and a technical owner so people know who to ask." : "An admin can name its owners."}
         </p>
       ) : (
@@ -344,14 +389,192 @@ function SupportCard({ system }: { system: SystemDetail }) {
   );
 }
 
+const STATUS_HINT: Record<string, string> = {
+  outage: "It's down or unusable",
+  degraded: "It works, but slowly or with parts missing",
+  maintenance: "Planned work, it may be unavailable",
+  operational: "It's back to normal (closes the open issue)",
+};
+
+/** The open issue, at the top of the page, so people sent here during an outage see it first. */
+function StatusBanner({ system }: { system: SystemDetail }) {
+  const st = system.currentStatus;
+  if (!st) return null;
+  const tone =
+    st.status === "outage"
+      ? "border-red-200 bg-red-50 text-red-800"
+      : st.status === "degraded"
+        ? "border-amber-200 bg-amber-50 text-amber-800"
+        : "border-sky-200 bg-sky-50 text-sky-800";
+  return (
+    <div role="status" className={`mb-6 rounded-lg border px-4 py-3 ${tone}`}>
+      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+        <Activity size={16} strokeWidth={1.75} aria-hidden />
+        {label(st.status)}
+        <span className="font-normal opacity-80">
+          · posted {timeAgo(st.createdAt)} by {st.authorLabel}
+        </span>
+      </div>
+      <p className="mt-1 text-sm whitespace-pre-wrap">{st.message}</p>
+      {system.effectiveStatusPageUrl && (
+        <p className="mt-2 text-sm">
+          <ExternalLink href={system.effectiveStatusPageUrl}>Check the vendor's status page</ExternalLink>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function StatusUpdatesCard({ system }: { system: SystemDetail }) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState<string>(system.currentStatus ? "operational" : "outage");
+  const [message, setMessage] = useState("");
+  const post = useMutation({
+    mutationFn: () => api.post(`/systems/${system.id}/updates`, { status, message }),
+    onSuccess: () => {
+      setMessage("");
+      qc.invalidateQueries();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (updateId: string) => api.del(`/systems/${system.id}/updates/${updateId}`),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+  const fieldErrors = post.error instanceof ApiError ? (post.error.fields ?? {}) : {};
+
+  return (
+    <Card title="Status updates">
+      <ErrorBanner error={Object.keys(fieldErrors).length ? remove.error : (post.error ?? remove.error)} />
+      {system.updates.length === 0 ? (
+        <p className="mb-4 text-sm text-stone-500">
+          No updates yet. {system.canEdit ? `When ${system.name} has an outage, post what's happening and what people should do meanwhile.` : "Its owners post here during outages."}
+        </p>
+      ) : (
+        <ol className="mb-4 divide-y divide-stone-100">
+          {system.updates.map((u) => (
+            <li key={u.id} className="py-3 first:pt-0">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-stone-500">
+                  <Badge value={u.status} />
+                  <span>
+                    {timeAgo(u.createdAt)} · {u.authorLabel}
+                  </span>
+                </div>
+                {system.canEdit && (
+                  <Button
+                    variant="ghost"
+                    className="px-2 py-1 text-xs"
+                    disabled={remove.isPending}
+                    onClick={() => confirm("Remove this status update?") && remove.mutate(u.id)}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+              <p className="mt-1 text-sm whitespace-pre-wrap text-stone-800">{u.message}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+      {system.canEdit && (
+        <Reveal label="Post an update">
+          {(close) => (
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                post.mutate(undefined, { onSuccess: close });
+              }}
+            >
+              <Field label="Status" hint={STATUS_HINT[status]}>
+                <EnumSelect values={SYSTEM_STATUSES} value={status} onChange={setStatus} />
+              </Field>
+              <Field label="What's happening" error={fieldErrors.message} hint="What people should do meanwhile, and when you'll update next">
+                <Textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
+              </Field>
+              <FormActions
+                label="Post update"
+                saving={post.isPending}
+                onCancel={() => {
+                  post.reset();
+                  close();
+                }}
+              />
+            </form>
+          )}
+        </Reveal>
+      )}
+    </Card>
+  );
+}
+
+function VendorCard({ system }: { system: SystemDetail }) {
+  const v = system.vendorRecord;
+  if (!v) return null;
+  const hasContact = v.contactName || v.contactEmail || v.contactPhone;
+  return (
+    <Card title="Vendor">
+      <div className="space-y-2 text-sm">
+        <TextLink to={`/vendors/${v.id}`}>{v.name}</TextLink>
+        {hasContact ? (
+          <div className="text-stone-700">
+            {v.contactName && <div>{v.contactName}</div>}
+            {v.contactEmail && (
+              <a href={`mailto:${v.contactEmail}`} className="block break-all text-leaf-700 underline-offset-2 hover:underline">
+                {v.contactEmail}
+              </a>
+            )}
+            {v.contactPhone && (
+              <a href={`tel:${v.contactPhone}`} className="block text-leaf-700 underline-offset-2 hover:underline">
+                {v.contactPhone}
+              </a>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-stone-500">No vendor contact yet.</p>
+        )}
+        {v.website && (
+          <p>
+            <ExternalLink href={v.website}>Website</ExternalLink>
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function SystemIncidentsCard({ system }: { system: SystemDetail }) {
+  if (system.incidents.length === 0) return null;
+  return (
+    <Card title="Security incidents">
+      <ul className="divide-y divide-stone-100">
+        {system.incidents.map((i) => (
+          <li key={i.id} className="py-2">
+            <div className="flex items-center justify-between gap-3">
+              <TextLink to={`/incidents/${i.id}`}>{i.title}</TextLink>
+              <Badge value={i.impact} />
+            </div>
+            <div className="text-xs text-stone-500">
+              {[i.occurredOn, `${label(i.severity)} severity`, label(i.status)].filter(Boolean).join(" · ")}
+            </div>
+            {i.vendorResponse && <p className="mt-1 text-sm text-stone-700">Vendor: {i.vendorResponse}</p>}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function SystemDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const system = useQuery({ queryKey: ["system", id], queryFn: () => api.get<SystemDetail>(`/systems/${id}`) });
-  const del = useDelete(`/systems/${id}`, "/systems");
+  const kind: SystemKind = system.data?.kind ?? "system";
+  const del = useDelete(`/systems/${id}`, KIND_COPY[kind].base);
 
   if (system.isPending) return <Loading />;
   if (system.error) return <ErrorBanner error={system.error} />;
   const s = system.data;
+  const isService = s.kind === "service";
 
   return (
     <>
@@ -359,6 +582,7 @@ export function SystemDetailPage() {
         title={s.name}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
+            {isService && <Badge>Service</Badge>}
             <Badge value={s.lifecycle} />
             <Badge value={s.criticality}>{label(s.criticality)} criticality</Badge>
             {s.isPlatform && <Badge>Creation platform</Badge>}
@@ -366,9 +590,21 @@ export function SystemDetailPage() {
         }
         actions={
           <>
+            {s.effectiveStatusPageUrl && (
+              <a
+                href={s.effectiveStatusPageUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center justify-center gap-1.5 rounded-md border border-control-border bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
+              >
+                <Activity size={16} strokeWidth={1.75} aria-hidden />
+                Status page
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            )}
             <GetHelpButton system={s} />
             {s.canEdit && (
-              <LinkButton to={`/systems/${id}/edit`} variant="secondary">
+              <LinkButton to={`${pathOf(s)}/edit`} variant="secondary">
                 Edit
               </LinkButton>
             )}
@@ -381,20 +617,32 @@ export function SystemDetailPage() {
         }
       />
       <ErrorBanner error={del.error} />
+      <StatusBanner system={s} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title="Details">
             <DetailList
               items={[
-                ["Vendor", s.vendor],
+                ["Vendor", s.vendorRecord && <TextLink to={`/vendors/${s.vendorRecord.id}`}>{s.vendorRecord.name}</TextLink>],
                 ["Category", s.category],
                 ["Link", s.url && <ExternalLink href={s.url} />],
+                [
+                  "Status page",
+                  s.effectiveStatusPageUrl && (
+                    <>
+                      <ExternalLink href={s.effectiveStatusPageUrl} />
+                      {!s.statusPageUrl && <span className="block text-xs text-stone-500">The vendor's status page</span>}
+                    </>
+                  ),
+                ],
                 ["Lifecycle", label(s.lifecycle)],
               ]}
             />
             {s.description && <p className="mt-5 text-sm whitespace-pre-wrap text-stone-700">{s.description}</p>}
           </Card>
-          <AiSystemCard systemId={id} />
+          <StatusUpdatesCard key={s.currentStatus?.id ?? "none"} system={s} />
+          <SystemIncidentsCard system={s} />
+          {!isService && <AiSystemCard systemId={id} />}
           <Card title="Use cases" actions={<LinkButton to={`/use-cases/new?systemId=${id}`} variant="secondary">Add</LinkButton>}>
             {s.useCases.length === 0 ? (
               <p className="text-sm text-stone-500">No use cases linked yet. What is this system used for?</p>
@@ -435,6 +683,7 @@ export function SystemDetailPage() {
         <div className="space-y-6">
           <SupportCard key={`${s.supportKind}:${s.supportContact}:${s.supportTeamId}`} system={s} />
           <OwnersCard system={s} />
+          <VendorCard system={s} />
           <Card title="Recent activity">
             <ActivityFeed entityType="system" entityId={id} limit={8} compact />
           </Card>
@@ -446,19 +695,25 @@ export function SystemDetailPage() {
 
 export function SystemFormPage() {
   const { id } = useParams({ strict: false }) as { id?: string };
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
   const existing = useQuery({ queryKey: ["system", id], queryFn: () => api.get<SystemDetail>(`/systems/${id}`), enabled: !!id });
   if (id && existing.isPending) return <Loading />;
-  return <SystemForm id={id} initial={existing.data} />;
+  const kind: SystemKind = existing.data?.kind ?? (pathname.startsWith("/services") ? "service" : "system");
+  return <SystemForm id={id} initial={existing.data} kind={kind} />;
 }
 
-function SystemForm({ id, initial }: { id?: string; initial?: System }) {
+function SystemForm({ id, initial, kind: initialKind }: { id?: string; initial?: System; kind: SystemKind }) {
+  const vendors = useQuery({ queryKey: ["vendors", ""], queryFn: () => api.get<Vendor[]>("/vendors") });
+  const isAdmin = !!useMe().data?.isAdmin;
   const f = useEntityForm({
     path: "/systems",
     id,
-    detailPath: (sid) => `/systems/${sid}`,
+    detailPath: (sid, row) => pathOf({ id: sid, kind: row.kind as string }),
     initial: {
       name: initial?.name ?? "",
+      kind: initialKind as SystemKind,
       vendor: initial?.vendor ?? "",
+      statusPageUrl: initial?.statusPageUrl ?? "",
       category: initial?.category ?? "",
       description: initial?.description ?? "",
       url: initial?.url ?? "",
@@ -469,16 +724,33 @@ function SystemForm({ id, initial }: { id?: string; initial?: System }) {
   });
   return (
     <>
-      <PageHeader title={id ? `Edit ${initial?.name}` : "Add a system"} />
+      <PageHeader title={id ? `Edit ${initial?.name}` : `Add a ${KIND_COPY[f.values.kind].one}`} />
       <form onSubmit={f.submit} className="max-w-2xl space-y-5 rounded-lg border border-stone-200 bg-white p-6">
         <ErrorBanner error={f.error} />
         <Field label="Name" error={f.fieldErrors.name}>
-          <Input required value={f.values.name} onChange={(e) => f.set("name", e.target.value)} placeholder="Salesforce" autoFocus />
+          <Input
+            required
+            value={f.values.name}
+            onChange={(e) => f.set("name", e.target.value)}
+            placeholder={f.values.kind === "service" ? "Principal 401(k)" : "Salesforce"}
+            autoFocus
+          />
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Vendor" error={f.fieldErrors.vendor}>
-            <Input value={f.values.vendor} onChange={(e) => f.set("vendor", e.target.value)} />
+          <Field label="Type" hint={f.values.kind === "service" ? "An outside provider, like a 401(k), payroll or cap table" : "A tool or application your organization runs"}>
+            <Select value={f.values.kind} onChange={(e) => f.set("kind", e.target.value as SystemKind)}>
+              <option value="system">System</option>
+              <option value="service">Service</option>
+            </Select>
           </Field>
+          <Field label="Vendor" error={f.fieldErrors.vendor ?? f.fieldErrors.vendorId} hint={isAdmin ? "Pick one or type a new name. One vendor can supply many systems." : "Pick an existing vendor. An admin adds new ones."}>
+            <Input list="vendor-options" value={f.values.vendor} onChange={(e) => f.set("vendor", e.target.value)} placeholder="Microsoft" />
+          </Field>
+          <datalist id="vendor-options">
+            {vendors.data?.map((v) => (
+              <option key={v.id} value={v.name} />
+            ))}
+          </datalist>
           <Field label="Category" error={f.fieldErrors.category} hint="e.g. CRM, HR, Automation, AI assistant">
             <Input value={f.values.category} onChange={(e) => f.set("category", e.target.value)} />
           </Field>
@@ -492,19 +764,26 @@ function SystemForm({ id, initial }: { id?: string; initial?: System }) {
         <Field label="Link" error={f.fieldErrors.url} hint="Where people sign in or find documentation">
           <Input value={f.values.url} onChange={(e) => f.set("url", e.target.value)} placeholder="https://" />
         </Field>
+        <Field
+          label="Status page"
+          error={f.fieldErrors.statusPageUrl}
+          hint="Where the vendor posts outages for this one. Leave empty to use the vendor's status page."
+        >
+          <Input value={f.values.statusPageUrl} onChange={(e) => f.set("statusPageUrl", e.target.value)} placeholder="https://status.example.com" />
+        </Field>
         <Field label="Description" error={f.fieldErrors.description}>
           <Textarea value={f.values.description} onChange={(e) => f.set("description", e.target.value)} rows={4} />
         </Field>
-        <label className="flex items-start gap-3 text-sm">
+        {f.values.kind === "system" && <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" checked={f.values.isPlatform} onChange={(e) => f.set("isPlatform", e.target.checked)} className="mt-0.5 h-4 w-4 accent-leaf-700" />
           <span>
             <span className="font-medium text-stone-800">This is a creation platform</span>
             <span className="block text-stone-500">Power Automate, Appian, Nintex and similar tools where people build their own flows, apps or agents.</span>
           </span>
-        </label>
+        </label>}
         <div className="flex gap-2 pt-2">
           <Button type="submit" disabled={f.saving}>
-            {f.saving ? "Saving…" : id ? "Save changes" : "Add system"}
+            {f.saving ? "Saving…" : id ? "Save changes" : KIND_COPY[f.values.kind].add}
           </Button>
           <Button type="button" variant="ghost" onClick={() => history.back()}>
             Cancel

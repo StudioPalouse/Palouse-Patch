@@ -11,7 +11,9 @@ import { requireWritable } from "../core/authz.ts";
 import { AppError, notFound } from "../core/errors.ts";
 import * as people from "../core/people.ts";
 import { search } from "../core/search.ts";
+import * as incidents from "../core/incidents.ts";
 import * as systems from "../core/systems.ts";
+import * as vendors from "../core/vendors.ts";
 import * as teams from "../core/teams.ts";
 import { ctxFromApiToken, ctxFromOAuth, isApiToken } from "../core/tokens.ts";
 import { isConnectionActive } from "../core/connected-apps.ts";
@@ -22,7 +24,9 @@ import {
   AI_RISK_QUESTIONS,
   ARTIFACT_STATUSES,
   ARTIFACT_TYPES,
+  INCIDENT_STATUSES,
   LIFECYCLES,
+  SYSTEM_KINDS,
   TRAINING_ANSWERS,
   USE_CASE_STATUSES,
   supportHref,
@@ -46,8 +50,9 @@ import { config } from "./config.ts";
  * signs in and picks an org on the consent page. See docs/ARCHITECTURE.md.
  */
 
-const INSTRUCTIONS = `Patch is this organization's catalog of business systems and AI tools: which systems exist, who owns them, what the business uses them for (use cases), what has been built on them (artifacts such as flows, apps and agents), and the AI council's rulings on AI tools.
-Start with "search" when you only have a name or keyword. Tools accept a record's id or its name. Every record includes a "url" to its page in Patch; share it when you cite something. A use case or artifact whose "reviewStatus" is "pending" was submitted but not yet approved by an owner of its system; say so when you mention it.`;
+const INSTRUCTIONS = `Patch is this organization's catalog of business systems, outside services (like a 401(k) provider) and AI tools: which systems and services exist, which vendor supplies them, who owns them, what the business uses them for (use cases), what has been built on them (artifacts such as flows, apps and agents), and the AI council's rulings on AI tools.
+Start with "search" when you only have a name or keyword. Tools accept a record's id or its name. Every record includes a "url" to its page in Patch; share it when you cite something. A use case or artifact whose "reviewStatus" is "pending" was submitted but not yet approved by an owner of its system; say so when you mention it.
+When someone asks whether a system or service is down, use "get_system": "currentStatus" is the open issue its owners posted (null when it's running normally), "updates" are their recent status updates, and "statusPageUrl" is the vendor's status page to send people to. "list_incidents" lists security incidents and how they affect each system.`;
 
 const WRITE_INSTRUCTIONS = `To ask for a new AI tool, an AI feature in an existing system, or an agent, use "request_ai_tool". It goes to the AI council for review, exactly like a request made in Patch. Check "list_ai_tools" first: the tool may already be approved. Ask the user each risk question rather than guessing, and confirm the details with them before submitting.`;
 
@@ -94,6 +99,17 @@ async function resolve(what: string, ref: string, byId: (id: string) => Promise<
   throw new Ambiguous(what, (exact.length ? exact : rows).slice(0, 20).map((r) => ({ id: r.id, name: r.name })));
 }
 
+const vendorRef = (ctx: Ctx, ref: string) => resolve("vendor", ref, (id) => vendors.getVendor(ctx, id), (q) => vendors.listVendors(ctx, { q }));
+const incidentRef = (ctx: Ctx, ref: string) =>
+  resolve(
+    "incident",
+    ref,
+    async (id) => {
+      const i = await incidents.getIncident(ctx, id);
+      return { id: i.id, name: i.title };
+    },
+    async (q) => (await incidents.listIncidents(ctx, { q })).map((i) => ({ id: i.id, name: i.title })),
+  );
 const systemRef = (ctx: Ctx, ref: string) => resolve("system", ref, (id) => systems.getSystem(ctx, id), (q) => systems.listSystems(ctx, { q }));
 const personRef = (ctx: Ctx, ref: string) => resolve("person", ref, (id) => people.getPerson(ctx, id), (q) => people.listPeople(ctx, { q }));
 const teamRef = (ctx: Ctx, ref: string) => resolve("team", ref, (id) => teams.getTeam(ctx, id), (q) => teams.listTeams(ctx, { q }));
@@ -143,12 +159,19 @@ export function createMcpServer(ctx: Ctx) {
     "search",
     {
       title: "Search Patch",
-      description: "Search systems, use cases, artifacts and people by name or keyword. Returns up to 10 of each.",
+      description: "Search systems and services, use cases, artifacts, people, vendors and security incidents by name or keyword. Returns up to 10 of each.",
       inputSchema: { query: z.string().min(1).describe("Words to look for") },
       annotations: readOnly,
     },
     tool(async ({ query }: { query: string }) => {
-      const paths = { system: "/systems/", use_case: "/use-cases/", artifact: "/artifacts/", person: "/people/" };
+      const paths = {
+        system: "/systems/",
+        use_case: "/use-cases/",
+        artifact: "/artifacts/",
+        person: "/people/",
+        vendor: "/vendors/",
+        incident: "/incidents/",
+      };
       const hits = await search(ctx, query);
       return hits.map((h) => ({ ...h, url: link(paths[h.type] + h.id) }));
     }),
@@ -158,20 +181,24 @@ export function createMcpServer(ctx: Ctx) {
     "list_systems",
     {
       title: "List systems",
-      description: "List the systems (tools and applications) in the catalog, optionally filtered. Includes owners and counts of use cases and artifacts.",
+      description:
+        "List the systems (tools and applications) and services (outside providers like a 401(k) or cap table provider) in the catalog, optionally filtered. Includes owners, any open status issue, and counts of use cases and artifacts.",
       inputSchema: {
         query: z.string().optional().describe("Match against name, vendor, category or description"),
+        kind: z.enum(SYSTEM_KINDS).optional().describe('"system" for tools the business runs, "service" for outside services'),
         lifecycle: z.enum(LIFECYCLES).optional(),
         isPlatform: z.boolean().optional().describe("Only platforms that artifacts are built on (true) or only other systems (false)"),
       },
       annotations: readOnly,
     },
-    tool(async (a: { query?: string; lifecycle?: string; isPlatform?: boolean }) => {
-      const rows = await systems.listSystems(ctx, { q: a.query, lifecycle: a.lifecycle, isPlatform: a.isPlatform });
+    tool(async (a: { query?: string; kind?: string; lifecycle?: string; isPlatform?: boolean }) => {
+      const rows = await systems.listSystems(ctx, { q: a.query, kind: a.kind, lifecycle: a.lifecycle, isPlatform: a.isPlatform });
       return rows.map((s) => ({
         id: s.id,
         name: s.name,
+        kind: s.kind,
         vendor: s.vendor,
+        currentStatus: s.currentStatus && { status: s.currentStatus.status, message: s.currentStatus.message, postedAt: s.currentStatus.createdAt },
         category: s.category,
         lifecycle: s.lifecycle,
         criticality: s.criticality,
@@ -189,16 +216,44 @@ export function createMcpServer(ctx: Ctx) {
     {
       title: "Get a system",
       description:
-        "Full details of one system: description, lifecycle, owners, how to get help with it (a support email or request form), the use cases it supports and the artifacts built on it.",
+        "Full details of one system or service: description, lifecycle, vendor and vendor contact, status page, current status and recent status updates, security incidents affecting it, owners, how to get help with it (a support email or request form), the use cases it supports and the artifacts built on it.",
       inputSchema: { system: ref("system") },
       annotations: readOnly,
     },
     tool(async ({ system }: { system: string }) => {
       const full = await systems.getSystem(ctx, (await systemRef(ctx, system)).id);
-      const { owners, useCases: ucs, artifacts: arts, supportKind, supportContact, supportTeamId, supportTeam, canEdit, canDelete, ...rest } = full;
+      const {
+        owners,
+        useCases: ucs,
+        artifacts: arts,
+        supportKind,
+        supportContact,
+        supportTeamId,
+        supportTeam,
+        canEdit,
+        canDelete,
+        vendorId,
+        vendorRecord,
+        statusPageUrl,
+        effectiveStatusPageUrl,
+        currentStatus,
+        updates,
+        incidents: sysIncidents,
+        ...rest
+      } = full;
       return {
         ...slim(rest),
         url: link(`/systems/${rest.id}`),
+        vendor: vendorRecord && {
+          id: vendorRecord.id,
+          name: vendorRecord.name,
+          contact: { name: vendorRecord.contactName, email: vendorRecord.contactEmail, phone: vendorRecord.contactPhone },
+          url: link(`/vendors/${vendorRecord.id}`),
+        },
+        statusPageUrl: effectiveStatusPageUrl,
+        currentStatus: currentStatus && { status: currentStatus.status, message: currentStatus.message, postedAt: currentStatus.createdAt, postedBy: currentStatus.authorLabel },
+        updates: updates.map((u) => ({ status: u.status, message: u.message, postedAt: u.createdAt, postedBy: u.authorLabel })),
+        securityIncidents: sysIncidents.map((i) => ({ ...i, url: link(`/incidents/${i.id}`) })),
         support: supportOf(full),
         owners: owners.map((o) => ({ personId: o.personId, name: o.name, email: o.email, role: o.role, patchAccess: o.access })),
         useCases: ucs.map((u) => ({ id: u.id, title: u.title, status: u.status, url: link(`/use-cases/${u.id}`) })),
@@ -241,6 +296,67 @@ export function createMcpServer(ctx: Ctx) {
         systems: full.systems.map((s) => ({ id: s.id, name: s.name, role: s.role, url: link(`/systems/${s.id}`) })),
         artifacts: full.artifacts.map((x) => ({ id: x.id, name: x.name, type: x.type, system: x.systemName, url: link(`/artifacts/${x.id}`) })),
       };
+    }),
+  );
+
+  server.registerTool(
+    "get_vendor",
+    {
+      title: "Get a vendor",
+      description:
+        "A vendor (the company behind one or more systems or services): its contact (such as an account manager), website, status and security pages, the systems and services it supplies with any open status issue, and its security incidents.",
+      inputSchema: { vendor: ref("vendor") },
+      annotations: readOnly,
+    },
+    tool(async ({ vendor }: { vendor: string }) => {
+      const full = await vendors.getVendor(ctx, (await vendorRef(ctx, vendor)).id);
+      const { canEdit, systems: vs, incidents: vi, ...rest } = full;
+      return {
+        ...slim(rest),
+        url: link(`/vendors/${full.id}`),
+        systems: vs.map((s) => ({ ...s, url: link(`/systems/${s.id}`) })),
+        incidents: vi.map((i) => ({ ...i, url: link(`/incidents/${i.id}`) })),
+      };
+    }),
+  );
+
+  server.registerTool(
+    "list_incidents",
+    {
+      title: "List security incidents",
+      description:
+        "Security incidents the organization is tracking (often a breach or vulnerability at a vendor), newest first, with how many systems are affected or still being assessed. Pass an incident to get its full impact on each system and the vendor's response.",
+      inputSchema: {
+        incident: ref("incident").optional().describe("An incident's id or title, for its full details"),
+        query: z.string().optional().describe("Match against title, description or CVE / advisory ids"),
+        status: z.enum(INCIDENT_STATUSES).optional(),
+        openOnly: z.boolean().optional().describe("Only incidents that aren't resolved"),
+        vendor: ref("vendor").optional(),
+      },
+      annotations: readOnly,
+    },
+    tool(async (a: { incident?: string; query?: string; status?: string; openOnly?: boolean; vendor?: string }) => {
+      if (a.incident) {
+        const full = await incidents.getIncident(ctx, (await incidentRef(ctx, a.incident)).id);
+        const { canEdit, canAddImpact, impacts, ...rest } = full;
+        return {
+          ...slim(rest),
+          url: link(`/incidents/${full.id}`),
+          impacts: impacts.map((i) => ({
+            system: i.systemName,
+            systemId: i.systemId,
+            kind: i.systemKind,
+            impact: i.impact,
+            vendorResponse: i.vendorResponse,
+            notes: i.notes,
+            updatedAt: i.updatedAt,
+            url: link(`/systems/${i.systemId}`),
+          })),
+        };
+      }
+      const vendorId = a.vendor ? (await vendorRef(ctx, a.vendor)).id : undefined;
+      const rows = await incidents.listIncidents(ctx, { q: a.query, status: a.status, open: a.openOnly, vendorId });
+      return rows.map((i) => ({ ...slim(i), url: link(`/incidents/${i.id}`) }));
     }),
   );
 

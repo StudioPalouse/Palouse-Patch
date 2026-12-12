@@ -1,11 +1,11 @@
 import { and, asc, eq } from "drizzle-orm";
-import { artifacts, people, systems, useCases } from "../db/schema.ts";
+import { artifacts, people, securityIncidents, systems, useCases, vendors } from "../db/schema.ts";
 import type { Ctx } from "./context.ts";
 import { textSearch } from "./util.ts";
 import { visibleIn } from "./review.ts";
 
 export type SearchHit = {
-  type: "system" | "use_case" | "artifact" | "person";
+  type: "system" | "use_case" | "artifact" | "person" | "vendor" | "incident";
   id: string;
   title: string;
   subtitle: string | null;
@@ -17,7 +17,7 @@ export type SearchHit = {
  */
 export async function search(ctx: Ctx, q: string, limit = 10): Promise<SearchHit[]> {
   if (!q.trim()) return [];
-  const [s, u, a, p] = await Promise.all([
+  const [s, u, a, p, v, i] = await Promise.all([
     ctx.db
       .select({ id: systems.id, title: systems.name, subtitle: systems.vendor })
       .from(systems)
@@ -43,11 +43,25 @@ export async function search(ctx: Ctx, q: string, limit = 10): Promise<SearchHit
       .where(and(eq(people.organizationId, ctx.orgId), textSearch(q, people.name, people.email, people.title)))
       .orderBy(asc(people.name))
       .limit(limit),
+    ctx.db
+      .select({ id: vendors.id, title: vendors.name, subtitle: vendors.contactName })
+      .from(vendors)
+      .where(and(eq(vendors.organizationId, ctx.orgId), textSearch(q, vendors.name, vendors.contactName)))
+      .orderBy(asc(vendors.name))
+      .limit(limit),
+    ctx.db
+      .select({ id: securityIncidents.id, title: securityIncidents.title, subtitle: securityIncidents.status })
+      .from(securityIncidents)
+      .where(and(eq(securityIncidents.organizationId, ctx.orgId), textSearch(q, securityIncidents.title, securityIncidents.references)))
+      .orderBy(asc(securityIncidents.title))
+      .limit(limit),
   ]);
   return [
     ...s.map((r) => ({ type: "system" as const, ...r })),
     ...u.map((r) => ({ type: "use_case" as const, ...r })),
     ...a.map((r) => ({ type: "artifact" as const, ...r })),
     ...p.map((r) => ({ type: "person" as const, ...r })),
+    ...v.map((r) => ({ type: "vendor" as const, ...r })),
+    ...i.map((r) => ({ type: "incident" as const, ...r })),
   ];
 }
