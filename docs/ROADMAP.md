@@ -20,13 +20,12 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 | 2026-12 | Roles: admins, system owners and users; use cases and artifacts from users go to the system's owners for review |
 | 2026-12 | Admin center for master admins: every organization, suspend, rename, delete, members, read-only catalog, activity log |
 | 2026-12 | Services (outside providers like Principal or Carta) alongside systems; vendors with an external contact and many systems each; status page links; status updates posted by owners during outages; security incidents with per-system impact and the vendor's response |
+| 2026-12 | CSV import and export for systems and services, people, vendors and the AI inventory: preview each row before importing, all-or-nothing imports, blank cells never erase, owners and vendors added by name |
 
 ## Next
 
-1. **MCP server follow-ups.** Still to do:
-   - More write tools as needs come up. `request_ai_tool` is done.
-2. **SSO**: OIDC and SAML.
-3. **CSV import and export** for systems, people and the AI inventory.
+1. **SSO**: OIDC and SAML.
+2. **MCP write tools** as needs come up. `request_ai_tool` is done.
 
 ## Later
 

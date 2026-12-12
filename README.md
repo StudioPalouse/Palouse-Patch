@@ -78,7 +78,13 @@ All endpoints live under `/api/v1` and accept either a browser session or `Autho
 curl -H "Authorization: Bearer $PATCH_TOKEN" https://your-patch/api/v1/systems
 ```
 
-Resources: `systems` (plus `systems/:id/owners` and `systems/:id/support`), `use-cases`, `artifacts`, `people`, `teams`, `search?q=`, `activity`, `tokens`, `connected-apps`.
+Resources: `systems` (plus `systems/:id/owners`, `systems/:id/support` and `systems/:id/updates`), `vendors`, `incidents`, `use-cases`, `artifacts`, `people`, `teams`, `search?q=`, `activity`, `tokens`, `connected-apps`.
+
+CSV: `GET export/<dataset>.csv` downloads a dataset and `GET export/<dataset>-template.csv` the import headers, where `<dataset>` is `systems`, `people`, `vendors` or `ai-inventory`. Admins import with `POST import/<dataset>` and `{"csv": "<file text>"}`, which previews what each row would do; add `"apply": true` to import. An import with any problem row changes nothing.
+
+```bash
+curl -H "Authorization: Bearer $PATCH_TOKEN" -o systems.csv https://your-patch/api/v1/export/systems.csv
+```
 
 ## MCP server
 

@@ -13,6 +13,7 @@ import {
 } from "./pages/auth.tsx";
 import { OAuthConsentPage, OAuthOrganizationPage } from "./pages/oauth.tsx";
 import { AdminActivityPage, AdminAdminsPage, AdminLayout, AdminOrgPage, AdminOrgsPage } from "./pages/admin.tsx";
+import { ImportExportPage } from "./pages/import-export.tsx";
 import { OverviewPage } from "./pages/overview.tsx";
 import { PeoplePage, PersonDetailPage, PersonFormPage } from "./pages/people.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
@@ -103,6 +104,7 @@ const routeTree = root.addChildren([
     page("/ai/requests/new", AiRequestFormPage),
     page("/ai/requests/$id", AiRequestDetailPage),
     page("/ai/requests/$id/edit", AiRequestFormPage),
+    page("/import-export", ImportExportPage),
     page("/activity", ActivityPage),
     page("/settings", SettingsPage),
   ]),
