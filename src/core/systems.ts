@@ -1,5 +1,5 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import { artifacts, people, systemOwners, systems, teams, useCaseSystems, useCases } from "../db/schema.ts";
+import { artifacts, people, systemOwners, systems, teams, useCaseSystems, useCases, vendors } from "../db/schema.ts";
 import {
   label,
   systemInput,
@@ -16,6 +16,9 @@ import { badRequest, forbidden, mapDbError, notFound } from "./errors.ts";
 import { personAccess } from "./people.ts";
 import { textSearch } from "./util.ts";
 import { visibleIn } from "./review.ts";
+import { incidentsForSystem } from "./incidents.ts";
+import { currentStatuses, listSystemUpdates } from "./status.ts";
+import { resolveVendor } from "./vendors.ts";
 
 const DUPLICATE = "A system with that name already exists";
 
@@ -39,7 +42,7 @@ async function ownersFor(ctx: Ctx, systemIds: string[]) {
 
 export async function listSystems(
   ctx: Ctx,
-  opts: { q?: string; lifecycle?: string; isPlatform?: boolean } = {},
+  opts: { q?: string; lifecycle?: string; isPlatform?: boolean; kind?: string; vendorId?: string } = {},
 ) {
   const artifactCount = ctx.db
     .select({ systemId: artifacts.systemId, n: count().as("artifact_count") })
@@ -62,19 +65,21 @@ export async function listSystems(
         eq(systems.organizationId, ctx.orgId),
         opts.lifecycle ? eq(systems.lifecycle, opts.lifecycle) : undefined,
         opts.isPlatform !== undefined ? eq(systems.isPlatform, opts.isPlatform) : undefined,
+        opts.kind ? eq(systems.kind, opts.kind) : undefined,
+        opts.vendorId ? eq(systems.vendorId, opts.vendorId) : undefined,
         textSearch(opts.q, systems.name, systems.vendor, systems.category, systems.description),
       ),
     )
     .orderBy(asc(systems.name));
-  const owners = await ownersFor(
-    ctx,
-    rows.map((r) => r.system.id),
-  );
+  const ids = rows.map((r) => r.system.id);
+  const [owners, statuses] = await Promise.all([ownersFor(ctx, ids), currentStatuses(ctx, ids)]);
   return rows.map((r) => ({
     ...r.system,
     artifactCount: r.artifactCount ?? 0,
     useCaseCount: r.useCaseCount ?? 0,
     owners: owners.filter((o) => o.systemId === r.system.id),
+    /** The open status issue (degraded, outage, maintenance), or null when it's running normally. */
+    currentStatus: statuses.get(r.system.id) ?? null,
   }));
 }
 
@@ -83,7 +88,7 @@ export async function getSystem(ctx: Ctx, id: string) {
     where: and(eq(systems.id, id), eq(systems.organizationId, ctx.orgId)),
   });
   if (!system) throw notFound("System");
-  const [owners, linkedUseCases, systemArtifacts] = await Promise.all([
+  const [owners, linkedUseCases, systemArtifacts, updates, statuses, incidents, vendor] = await Promise.all([
     ownersFor(ctx, [id]),
     ctx.db
       .select({ useCase: useCases })
@@ -97,6 +102,10 @@ export async function getSystem(ctx: Ctx, id: string) {
       .leftJoin(people, eq(people.id, artifacts.ownerId))
       .where(and(eq(artifacts.systemId, id), visibleIn(ctx, artifacts)))
       .orderBy(asc(artifacts.name)),
+    listSystemUpdates(ctx, id, 10),
+    currentStatuses(ctx, [id]),
+    incidentsForSystem(ctx, id),
+    system.vendorId ? ctx.db.query.vendors.findFirst({ where: and(eq(vendors.id, system.vendorId), eq(vendors.organizationId, ctx.orgId)) }) : undefined,
   ]);
   const supportTeam = system.supportTeamId
     ? ((await ctx.db.query.teams.findFirst({ where: eq(teams.id, system.supportTeamId), columns: { id: true, name: true } })) ?? null)
@@ -104,6 +113,24 @@ export async function getSystem(ctx: Ctx, id: string) {
   return {
     ...system,
     supportTeam,
+    /** The vendor, with its contact (someone at the vendor, like an account manager). */
+    vendorRecord: vendor
+      ? {
+          id: vendor.id,
+          name: vendor.name,
+          website: vendor.website,
+          statusPageUrl: vendor.statusPageUrl,
+          securityUrl: vendor.securityUrl,
+          contactName: vendor.contactName,
+          contactEmail: vendor.contactEmail,
+          contactPhone: vendor.contactPhone,
+        }
+      : null,
+    /** The system's own status page, or its vendor's. */
+    effectiveStatusPageUrl: system.statusPageUrl ?? vendor?.statusPageUrl ?? null,
+    currentStatus: statuses.get(id) ?? null,
+    updates,
+    incidents,
     /** Admins and this system's owners can change it; only admins can delete it. */
     canEdit: await canEditSystem(ctx, id),
     canDelete: isAdmin(ctx),
@@ -118,12 +145,16 @@ export async function createSystem(ctx: Ctx, input: SystemInput) {
   const data = systemInput.parse(input);
   return ctx.db
     .transaction(async (tx) => {
-      const [row] = await tx.insert(systems).values({ ...data, organizationId: ctx.orgId }).returning();
+      const vendor = await resolveVendor(tx, ctx, data);
+      const [row] = await tx
+        .insert(systems)
+        .values({ ...data, ...vendor, kind: data.kind ?? "system", organizationId: ctx.orgId })
+        .returning();
       await recordAudit(tx, ctx, {
         action: "create",
         entityType: "system",
         entityId: row!.id,
-        summary: `Created system "${row!.name}"`,
+        summary: `Created ${row!.kind} "${row!.name}"`,
       });
       return row!;
     })
@@ -139,12 +170,17 @@ export async function updateSystem(ctx: Ctx, id: string, input: SystemInput) {
       });
       if (!before) throw notFound("System");
       await requireSystemEditor(ctx, id, tx);
-      const [row] = await tx.update(systems).set(data).where(eq(systems.id, id)).returning();
+      const vendor = await resolveVendor(tx, ctx, data);
+      const [row] = await tx
+        .update(systems)
+        .set({ ...data, ...vendor })
+        .where(eq(systems.id, id))
+        .returning();
       await recordAudit(tx, ctx, {
         action: "update",
         entityType: "system",
         entityId: id,
-        summary: `Updated system "${row!.name}"`,
+        summary: `Updated ${row!.kind} "${row!.name}"`,
         changes: diff(before, row!),
       });
       return row!;
@@ -165,7 +201,7 @@ export async function deleteSystem(ctx: Ctx, id: string) {
         action: "delete",
         entityType: "system",
         entityId: id,
-        summary: `Deleted system "${row.name}"`,
+        summary: `Deleted ${row.kind} "${row.name}"`,
       });
     })
     .catch((e) =>

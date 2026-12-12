@@ -3,7 +3,10 @@ import { createApp } from "../src/server/app.ts";
 import * as aiInventory from "../src/core/ai-inventory.ts";
 import * as artifacts from "../src/core/artifacts.ts";
 import * as people from "../src/core/people.ts";
+import * as incidents from "../src/core/incidents.ts";
+import * as status from "../src/core/status.ts";
 import * as systems from "../src/core/systems.ts";
+import * as vendors from "../src/core/vendors.ts";
 import * as teams from "../src/core/teams.ts";
 import { listAudit } from "../src/core/audit.ts";
 import { setNotifier } from "../src/core/notify.ts";
@@ -91,7 +94,17 @@ describe("MCP server", () => {
 
     const { body } = await rpc(token, "tools/list");
     const names = body.result.tools.map((t: any) => t.name).sort();
-    expect(names).toEqual(["find_artifacts", "find_owner", "get_system", "list_ai_tools", "list_systems", "list_use_cases", "search"]);
+    expect(names).toEqual([
+      "find_artifacts",
+      "find_owner",
+      "get_system",
+      "get_vendor",
+      "list_ai_tools",
+      "list_incidents",
+      "list_systems",
+      "list_use_cases",
+      "search",
+    ]);
     for (const t of body.result.tools) expect(t.annotations.readOnlyHint).toBe(true);
   });
 
@@ -131,6 +144,44 @@ describe("MCP server", () => {
 
     const systemsList = await callTool(token, "list_systems", { isPlatform: true });
     expect(systemsList.data.map((x: any) => x.name)).toEqual(["Power Platform"]);
+  });
+
+  it("answers whether a service is down, who the vendor contact is, and incident impact", async () => {
+    const ctx = await makeOrg();
+    const principal = await vendors.createVendor(ctx, {
+      name: "Principal",
+      statusPageUrl: "https://status.principal.example",
+      contactName: "Riley Rep",
+      contactEmail: "riley@principal.example",
+    });
+    const k401 = await systems.createSystem(ctx, { name: "Principal 401(k)", kind: "service", vendorId: principal.id });
+    await systems.createSystem(ctx, { name: "Salesforce" });
+    await status.postSystemUpdate(ctx, k401.id, { status: "outage", message: "Down after a cyber attack" });
+    const inc = await incidents.createIncident(ctx, { title: "Principal ransomware", vendorId: principal.id, severity: "critical" });
+    await incidents.setIncidentImpact(ctx, inc.id, k401.id, { impact: "affected", vendorResponse: "Restoring from backups" });
+    const { token } = await createApiToken(ctx, { name: "mcp" });
+
+    const services = await callTool(token, "list_systems", { kind: "service" });
+    expect(services.data).toEqual([expect.objectContaining({ name: "Principal 401(k)", kind: "service", currentStatus: expect.objectContaining({ status: "outage" }) })]);
+
+    const sys = await callTool(token, "get_system", { system: "principal 401(k)" });
+    expect(sys.data).toMatchObject({
+      statusPageUrl: "https://status.principal.example",
+      currentStatus: { status: "outage", message: "Down after a cyber attack" },
+      vendor: { name: "Principal", contact: { name: "Riley Rep", email: "riley@principal.example" } },
+      securityIncidents: [expect.objectContaining({ title: "Principal ransomware", impact: "affected" })],
+    });
+
+    const vendor = await callTool(token, "get_vendor", { vendor: "principal" });
+    expect(vendor.data.systems).toEqual([expect.objectContaining({ name: "Principal 401(k)", currentStatus: expect.objectContaining({ status: "outage" }) })]);
+
+    const open = await callTool(token, "list_incidents", { openOnly: true });
+    expect(open.data).toEqual([expect.objectContaining({ title: "Principal ransomware", affectedCount: 1, url: `http://localhost:3000/incidents/${inc.id}` })]);
+    const one = await callTool(token, "list_incidents", { incident: "ransomware" });
+    expect(one.data.impacts).toEqual([expect.objectContaining({ system: "Principal 401(k)", impact: "affected", vendorResponse: "Restoring from backups" })]);
+
+    const hits = await callTool(token, "search", { query: "principal" });
+    expect(hits.data.map((h: any) => h.type).sort()).toEqual(["incident", "system", "vendor"]);
   });
 
   it("reports the AI inventory and a tool's capability rulings", async () => {

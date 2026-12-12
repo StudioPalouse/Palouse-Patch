@@ -19,6 +19,16 @@ export const ARTIFACT_TYPES = [
 ] as const;
 export const ARTIFACT_STATUSES = ["draft", "active", "deprecated", "retired"] as const;
 export const ENVIRONMENTS = ["development", "test", "production"] as const;
+/** A system is a tool the business runs; a service is an outside provider it relies on (Principal, Carta). */
+export const SYSTEM_KINDS = ["system", "service"] as const;
+export type SystemKind = (typeof SYSTEM_KINDS)[number];
+/** What a status update says about a system. The latest update is its current status. */
+export const SYSTEM_STATUSES = ["operational", "degraded", "outage", "maintenance"] as const;
+export type SystemStatus = (typeof SYSTEM_STATUSES)[number];
+export const INCIDENT_SEVERITIES = CRITICALITIES;
+export const INCIDENT_STATUSES = ["investigating", "monitoring", "resolved"] as const;
+/** How a security incident touches one of our systems. */
+export const INCIDENT_IMPACTS = ["unknown", "not_affected", "affected", "mitigated"] as const;
 
 export const LABELS: Record<string, string> = {
   evaluating: "Evaluating",
@@ -40,6 +50,19 @@ export const LABELS: Record<string, string> = {
   development: "Development",
   test: "Test",
   production: "Production",
+  system: "System",
+  service: "Service",
+  operational: "Operational",
+  degraded: "Degraded",
+  outage: "Outage",
+  maintenance: "Maintenance",
+  investigating: "Investigating",
+  monitoring: "Monitoring",
+  resolved: "Resolved",
+  unknown: "Unknown",
+  not_affected: "Not affected",
+  affected: "Affected",
+  mitigated: "Mitigated",
 };
 
 export const label = (value: string) => LABELS[value] ?? value.charAt(0).toUpperCase() + value.slice(1);
@@ -86,9 +109,42 @@ export const personInput = z.object({
   teamId: optionalId,
 });
 
+/** Like optionalUrl, but leaves the field alone when it's left out, so older clients don't clear it. */
+const keptUrl = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v) => (v === undefined ? undefined : v ? v : null))
+  .refine((v) => v == null || /^https?:\/\//i.test(v), "Must start with http:// or https://");
+
+const optionalEmail = z
+  .string()
+  .trim()
+  .max(320)
+  .nullish()
+  .transform((v) => (v ? v.toLowerCase() : null))
+  .refine((v) => v === null || /^[^@\s]+@[^@\s]+$/.test(v), "Invalid email");
+
+export const vendorInput = z.object({
+  name: name(),
+  website: optionalUrl,
+  statusPageUrl: optionalUrl,
+  securityUrl: optionalUrl,
+  contactName: optionalText(200),
+  contactEmail: optionalEmail,
+  contactPhone: optionalText(50),
+  notes: optionalText(),
+});
+export type VendorInput = z.input<typeof vendorInput>;
+
 export const systemInput = z.object({
   name: name(),
+  /** Left out on update, the kind stays as it is. */
+  kind: z.enum(SYSTEM_KINDS).optional(),
+  /** Pick a vendor by id, or name one with `vendor`: an unknown name adds the vendor. */
+  vendorId: optionalId,
   vendor: optionalText(200),
+  statusPageUrl: keptUrl,
   category: optionalText(100),
   description: optionalText(),
   url: optionalUrl,
@@ -96,6 +152,40 @@ export const systemInput = z.object({
   criticality: z.enum(CRITICALITIES).default("medium"),
   isPlatform: z.boolean().default(false),
 });
+
+export const systemUpdateInput = z.object({
+  status: z.enum(SYSTEM_STATUSES),
+  message: z.string().trim().min(1, "Say what's happening").max(5000),
+});
+export type SystemUpdateInput = z.input<typeof systemUpdateInput>;
+
+export const incidentInput = z.object({
+  title: name(300),
+  description: optionalText(),
+  severity: z.enum(INCIDENT_SEVERITIES).default("medium"),
+  status: z.enum(INCIDENT_STATUSES).default("investigating"),
+  occurredOn: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((v) => (v ? v : null))
+    .refine((v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v), "Use a date like 2026-12-01"),
+  vendorId: optionalId,
+  sourceUrl: optionalUrl,
+  references: optionalText(1000),
+});
+export type IncidentInput = z.input<typeof incidentInput>;
+
+export const incidentImpactInput = z.object({
+  impact: z.enum(INCIDENT_IMPACTS).default("unknown"),
+  vendorResponse: optionalText(),
+  notes: optionalText(),
+});
+export type IncidentImpactInput = z.input<typeof incidentImpactInput>;
+
+/** A system's status page, or its vendor's when it doesn't name one. */
+export const statusPageOf = (system: { statusPageUrl: string | null }, vendor?: { statusPageUrl: string | null } | null) =>
+  system.statusPageUrl ?? vendor?.statusPageUrl ?? null;
 
 export const SUPPORT_KINDS = ["email", "form"] as const;
 export type SupportKind = (typeof SUPPORT_KINDS)[number];

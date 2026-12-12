@@ -19,6 +19,7 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 | 2026-12 | Support routes on systems: a help address or an external request form, and a "Get help" button |
 | 2026-12 | Roles: admins, system owners and users; use cases and artifacts from users go to the system's owners for review |
 | 2026-12 | Admin center for master admins: every organization, suspend, rename, delete, members, read-only catalog, activity log |
+| 2026-12 | Services (outside providers like Principal or Carta) alongside systems; vendors with an external contact and many systems each; status page links; status updates posted by owners during outages; security incidents with per-system impact and the vendor's response |
 
 ## Next
 
@@ -28,6 +29,9 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 3. **CSV import and export** for systems, people and the AI inventory.
 
 ## Later
+
+- **Security incident feeds:** suggest incidents from public sources (CISA Known Exploited Vulnerabilities, vendor status and advisory RSS) matched to the org's vendors, for an admin to accept.
+- **Status update notifications:** let people follow a system or service and get an email when its owners post an update.
 
 - **Licenses and usage:** contracts, seats, cost, renewal reminders through a Postgres-backed job queue (pg-boss), usage snapshots for all systems, not just AI tools.
 - **Rollouts and adoption:** initiatives to roll a system out to teams, stages, champions, training resources and feedback. Builds on the AI team-rollout data.

@@ -27,6 +27,7 @@ import type { Ctx, Tx } from "./context.ts";
 import { badRequest, conflict, forbidden, notFound } from "./errors.ts";
 import { notify, type Notice } from "./notify.ts";
 import { assertInOrg, textSearch } from "./util.ts";
+import { resolveVendor } from "./vendors.ts";
 
 type DbLike = Ctx["db"] | Tx;
 type Step = typeof aiRequestSteps.$inferSelect;
@@ -272,12 +273,13 @@ async function addToInventory(tx: Tx, ctx: Ctx, req: Request, conditions: string
       .where(and(eq(systems.organizationId, ctx.orgId), eq(sql`lower(${systems.name})`, req.title.toLowerCase())));
     if (existing) systemId = existing.id;
     else {
+      const vendor = await resolveVendor(tx, ctx, { vendorId: null, vendor: req.vendor?.trim() || null }, { allowCreate: true });
       const [created] = await tx
         .insert(systems)
         .values({
           organizationId: ctx.orgId,
           name: req.title,
-          vendor: req.vendor,
+          ...vendor,
           url: req.url,
           category: "AI",
           description: req.capability,

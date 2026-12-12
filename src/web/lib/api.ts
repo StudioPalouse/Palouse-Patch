@@ -40,10 +40,23 @@ export const qs = (params: Record<string, string | undefined>) => {
 
 // Response shapes (kept loose on purpose; the API is the source of truth).
 export type Owner = { access?: PatchAccess; id: string; systemId: string; role: string; personId: string; name: string; email: string | null };
+export type StatusUpdate = {
+  id: string;
+  systemId: string;
+  status: "operational" | "degraded" | "outage" | "maintenance";
+  message: string;
+  authorLabel: string;
+  createdAt: string;
+};
+export type CurrentStatus = Pick<StatusUpdate, "id" | "status" | "message" | "authorLabel" | "createdAt">;
 export type System = {
   id: string;
   name: string;
+  kind: "system" | "service";
+  vendorId: string | null;
   vendor: string | null;
+  statusPageUrl: string | null;
+  currentStatus?: CurrentStatus | null;
   category: string | null;
   description: string | null;
   url: string | null;
@@ -63,9 +76,67 @@ export type SystemDetail = System & {
   useCases: UseCase[];
   artifacts: Artifact[];
   supportTeam: { id: string; name: string } | null;
+  vendorRecord: Pick<Vendor, "id" | "name" | "website" | "statusPageUrl" | "securityUrl" | "contactName" | "contactEmail" | "contactPhone"> | null;
+  effectiveStatusPageUrl: string | null;
+  updates: StatusUpdate[];
+  incidents: { id: string; title: string; severity: string; status: string; occurredOn: string | null; impact: string; vendorResponse: string | null }[];
   /** Admins and this system's owners can change it; only admins can delete it. */
   canEdit: boolean;
   canDelete: boolean;
+};
+export type Vendor = {
+  id: string;
+  name: string;
+  website: string | null;
+  statusPageUrl: string | null;
+  securityUrl: string | null;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  notes: string | null;
+  systemCount?: number;
+  openIncidentCount?: number;
+};
+export type VendorDetail = Vendor & {
+  canEdit: boolean;
+  systems: { id: string; name: string; kind: "system" | "service"; lifecycle: string; criticality: string; currentStatus: CurrentStatus | null }[];
+  incidents: { id: string; title: string; severity: string; status: string; occurredOn: string | null }[];
+};
+export type Incident = {
+  id: string;
+  title: string;
+  description: string | null;
+  severity: string;
+  status: string;
+  occurredOn: string | null;
+  vendorId: string | null;
+  sourceUrl: string | null;
+  references: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  vendorName?: string | null;
+  systemCount?: number;
+  affectedCount?: number;
+  unknownCount?: number;
+};
+export type IncidentImpact = {
+  id: string;
+  systemId: string;
+  systemName: string;
+  systemKind: "system" | "service";
+  criticality: string;
+  impact: string;
+  vendorResponse: string | null;
+  notes: string | null;
+  updatedAt: string;
+  canEdit: boolean;
+};
+export type IncidentDetail = Incident & {
+  vendor: { id: string; name: string; statusPageUrl: string | null; securityUrl: string | null } | null;
+  canEdit: boolean;
+  canAddImpact: boolean;
+  impacts: IncidentImpact[];
 };
 export type ConnectedApp = {
   id: string;
@@ -144,7 +215,7 @@ export type AuditEvent = {
   summary: string;
   createdAt: string;
 };
-export type SearchHit = { type: "system" | "use_case" | "artifact" | "person"; id: string; title: string; subtitle: string | null };
+export type SearchHit = { type: "system" | "use_case" | "artifact" | "person" | "vendor" | "incident"; id: string; title: string; subtitle: string | null };
 export type ApiToken = {
   id: string;
   name: string;

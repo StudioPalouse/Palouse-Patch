@@ -20,17 +20,20 @@ export function useEntityForm<T extends Record<string, unknown>>(opts: {
   path: string;
   id?: string;
   initial: T;
-  detailPath: (id: string) => string;
+  /** Where to go after saving; gets the saved record too. */
+  detailPath: (id: string, row: { id: string; [key: string]: unknown }) => string;
 }) {
   const [values, setValues] = useState<T>(opts.initial);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const mutation = useMutation({
     mutationFn: (v: T) =>
-      opts.id ? api.put<{ id: string }>(`${opts.path}/${opts.id}`, v) : api.post<{ id: string }>(opts.path, v),
+      opts.id
+        ? api.put<{ id: string; [key: string]: unknown }>(`${opts.path}/${opts.id}`, v)
+        : api.post<{ id: string; [key: string]: unknown }>(opts.path, v),
     onSuccess: async (row) => {
       await qc.invalidateQueries();
-      navigate({ to: opts.detailPath(row.id) });
+      navigate({ to: opts.detailPath(row.id, row) });
     },
   });
   const fieldErrors = mutation.error instanceof ApiError ? (mutation.error.fields ?? {}) : {};

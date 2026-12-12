@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, LinkButton, PageHeader, TextLink } from "../components/ui.tsx";
-import { api, type Artifact, type Person, type System, type UseCase } from "../lib/api.ts";
+import { Badge, Card, LinkButton, PageHeader, TextLink } from "../components/ui.tsx";
+import { api, type Artifact, type Incident, type Person, type System, type UseCase } from "../lib/api.ts";
+import { timeAgo } from "../lib/format.ts";
+import { pathOf } from "./systems.tsx";
 import { authClient } from "../lib/auth.ts";
 import { ActivityFeed } from "./activity.tsx";
 import { useMe } from "./ai.tsx";
@@ -29,6 +31,51 @@ function ReviewQueue() {
               {i.what}
               {i.by ? ` · submitted by ${i.by}` : ""}
             </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** Systems and services with an open status issue. Hidden when everything is running normally. */
+function ActiveIssues({ systems }: { systems: System[] | undefined }) {
+  const down = (systems ?? []).filter((s) => s.currentStatus);
+  if (down.length === 0) return null;
+  return (
+    <Card title={`Active issues (${down.length})`}>
+      <ul className="divide-y divide-stone-100 text-sm">
+        {down.map((s) => (
+          <li key={s.id} className="py-2">
+            <div className="flex items-center justify-between gap-3">
+              <TextLink to={pathOf(s)}>{s.name}</TextLink>
+              <Badge value={s.currentStatus!.status} />
+            </div>
+            <p className="mt-0.5 line-clamp-2 text-stone-700">{s.currentStatus!.message}</p>
+            <div className="text-xs text-stone-500">Updated {timeAgo(s.currentStatus!.createdAt)}</div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** Security incidents that aren't resolved yet. Hidden when there are none. */
+function OpenIncidents() {
+  const open = useQuery({ queryKey: ["incidents", "open"], queryFn: () => api.get<Incident[]>("/incidents?open=true") });
+  if (!open.data?.length) return null;
+  return (
+    <Card title={`Open security incidents (${open.data.length})`} actions={<TextLink to="/incidents">All incidents</TextLink>}>
+      <ul className="divide-y divide-stone-100 text-sm">
+        {open.data.map((i) => (
+          <li key={i.id} className="flex items-center justify-between gap-3 py-2">
+            <div>
+              <TextLink to={`/incidents/${i.id}`}>{i.title}</TextLink>
+              <div className="text-xs text-stone-500">
+                {[i.vendorName, `${i.affectedCount} affected`, i.unknownCount ? `${i.unknownCount} not assessed` : null].filter(Boolean).join(" · ")}
+              </div>
+            </div>
+            <Badge value={i.severity} />
           </li>
         ))}
       </ul>
@@ -84,6 +131,8 @@ export function OverviewPage() {
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <ActiveIssues systems={systems.data} />
+          <OpenIncidents />
           <ReviewQueue />
           <Card title="Needs attention">
             {unowned.length === 0 && orphanArtifacts.length === 0 ? (

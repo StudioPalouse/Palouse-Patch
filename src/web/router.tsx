@@ -16,7 +16,9 @@ import { AdminActivityPage, AdminAdminsPage, AdminLayout, AdminOrgPage, AdminOrg
 import { OverviewPage } from "./pages/overview.tsx";
 import { PeoplePage, PersonDetailPage, PersonFormPage } from "./pages/people.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
-import { SystemDetailPage, SystemFormPage, SystemsPage } from "./pages/systems.tsx";
+import { ServicesPage, SystemDetailPage, SystemFormPage, SystemsPage } from "./pages/systems.tsx";
+import { VendorDetailPage, VendorFormPage, VendorsPage } from "./pages/vendors.tsx";
+import { IncidentDetailPage, IncidentFormPage, IncidentsPage } from "./pages/incidents.tsx";
 import { TeamDetailPage, TeamFormPage, TeamsPage } from "./pages/teams.tsx";
 import { UseCaseDetailPage, UseCaseFormPage, UseCasesPage } from "./pages/use-cases.tsx";
 
@@ -64,10 +66,22 @@ const routeTree = root.addChildren([
   ]),
   app.addChildren([
     page("/", OverviewPage),
-    page("/systems", SystemsPage),
+    page("/systems", () => <SystemsPage />),
     page("/systems/new", SystemFormPage),
     page("/systems/$id", SystemDetailPage),
     page("/systems/$id/edit", SystemFormPage),
+    page("/services", ServicesPage),
+    page("/services/new", SystemFormPage),
+    page("/services/$id", SystemDetailPage),
+    page("/services/$id/edit", SystemFormPage),
+    page("/vendors", VendorsPage),
+    page("/vendors/new", VendorFormPage),
+    page("/vendors/$id", VendorDetailPage),
+    page("/vendors/$id/edit", VendorFormPage),
+    page("/incidents", IncidentsPage),
+    page("/incidents/new", IncidentFormPage),
+    page("/incidents/$id", IncidentDetailPage),
+    page("/incidents/$id/edit", IncidentFormPage),
     page("/use-cases", UseCasesPage),
     page("/use-cases/new", UseCaseFormPage),
     page("/use-cases/$id", UseCaseDetailPage),

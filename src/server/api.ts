@@ -10,7 +10,10 @@ import * as people from "../core/people.ts";
 import { search } from "../core/search.ts";
 import { isAdmin, ownedSystemIds } from "../core/authz.ts";
 import { listAwaitingReview } from "../core/review.ts";
+import * as incidents from "../core/incidents.ts";
+import * as status from "../core/status.ts";
 import * as systems from "../core/systems.ts";
+import * as vendors from "../core/vendors.ts";
 import * as teams from "../core/teams.ts";
 import * as tokens from "../core/tokens.ts";
 import * as useCases from "../core/use-cases.ts";
@@ -69,6 +72,8 @@ export const api = new Hono<Env>()
         q: str(c.req.query("q")),
         lifecycle: str(c.req.query("lifecycle")),
         isPlatform: bool(c.req.query("isPlatform")),
+        kind: str(c.req.query("kind")),
+        vendorId: str(c.req.query("vendorId")),
       }),
     }),
   )
@@ -89,6 +94,52 @@ export const api = new Hono<Env>()
   )
   .delete("/systems/:id/owners/:ownershipId", async (c) => {
     await systems.removeSystemOwner(ctxOf(c), c.req.param("id"), c.req.param("ownershipId"));
+    return c.body(null, 204);
+  })
+  .get("/systems/:id/updates", async (c) =>
+    c.json({ data: await status.listSystemUpdates(ctxOf(c), c.req.param("id"), Number(c.req.query("limit") ?? 20)) }),
+  )
+  .post("/systems/:id/updates", async (c) =>
+    c.json({ data: await status.postSystemUpdate(ctxOf(c), c.req.param("id"), await body(c)) }, 201),
+  )
+  .delete("/systems/:id/updates/:updateId", async (c) => {
+    await status.deleteSystemUpdate(ctxOf(c), c.req.param("id"), c.req.param("updateId"));
+    return c.body(null, 204);
+  })
+
+  // Vendors
+  .get("/vendors", async (c) => c.json({ data: await vendors.listVendors(ctxOf(c), { q: str(c.req.query("q")) }) }))
+  .post("/vendors", async (c) => c.json({ data: await vendors.createVendor(ctxOf(c), await body(c)) }, 201))
+  .get("/vendors/:id", async (c) => c.json({ data: await vendors.getVendor(ctxOf(c), c.req.param("id")) }))
+  .put("/vendors/:id", async (c) => c.json({ data: await vendors.updateVendor(ctxOf(c), c.req.param("id"), await body(c)) }))
+  .delete("/vendors/:id", async (c) => {
+    await vendors.deleteVendor(ctxOf(c), c.req.param("id"));
+    return c.body(null, 204);
+  })
+
+  // Security incidents
+  .get("/incidents", async (c) =>
+    c.json({
+      data: await incidents.listIncidents(ctxOf(c), {
+        q: str(c.req.query("q")),
+        status: str(c.req.query("status")),
+        open: bool(c.req.query("open")),
+        vendorId: str(c.req.query("vendorId")),
+      }),
+    }),
+  )
+  .post("/incidents", async (c) => c.json({ data: await incidents.createIncident(ctxOf(c), await body(c)) }, 201))
+  .get("/incidents/:id", async (c) => c.json({ data: await incidents.getIncident(ctxOf(c), c.req.param("id")) }))
+  .put("/incidents/:id", async (c) => c.json({ data: await incidents.updateIncident(ctxOf(c), c.req.param("id"), await body(c)) }))
+  .delete("/incidents/:id", async (c) => {
+    await incidents.deleteIncident(ctxOf(c), c.req.param("id"));
+    return c.body(null, 204);
+  })
+  .put("/incidents/:id/impacts/:systemId", async (c) =>
+    c.json({ data: await incidents.setIncidentImpact(ctxOf(c), c.req.param("id"), c.req.param("systemId"), await body(c)) }),
+  )
+  .delete("/incidents/:id/impacts/:systemId", async (c) => {
+    await incidents.removeIncidentImpact(ctxOf(c), c.req.param("id"), c.req.param("systemId"));
     return c.body(null, 204);
   })
 

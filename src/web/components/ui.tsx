@@ -221,6 +221,16 @@ const badgeTone: Record<string, string> = {
   adopted: "bg-leaf-100 text-leaf-800",
   piloting: "bg-sky-100 text-sky-800",
   paused: "bg-amber-100 text-amber-800",
+  operational: "bg-leaf-100 text-leaf-800",
+  degraded: "bg-amber-100 text-amber-800",
+  outage: "bg-red-100 text-red-800",
+  maintenance: "bg-sky-100 text-sky-800",
+  investigating: "bg-amber-100 text-amber-800",
+  monitoring: "bg-sky-100 text-sky-800",
+  resolved: "bg-leaf-100 text-leaf-800",
+  affected: "bg-red-100 text-red-800",
+  mitigated: "bg-leaf-100 text-leaf-800",
+  not_affected: "bg-leaf-100 text-leaf-800",
 };
 
 const ACCESS_TEXT = { member: "In Patch", invited: "Invited", none: "Not in Patch" } as const;

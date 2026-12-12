@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  Building2,
   ChevronDown,
   ClipboardCheck,
   History,
@@ -13,6 +14,8 @@ import {
   PanelLeftOpen,
   Server,
   Settings,
+  ShieldAlert,
+  Handshake,
   Sparkles,
   Sun,
   SunMoon,
@@ -40,9 +43,16 @@ const NAV: NavGroup[] = [
     title: "Catalog",
     items: [
       { to: "/systems", label: "Systems", icon: Server },
+      { to: "/services", label: "Services", icon: Handshake },
+      { to: "/vendors", label: "Vendors", icon: Building2 },
       { to: "/use-cases", label: "Use cases", icon: Target },
       { to: "/artifacts", label: "Artifacts", icon: Workflow },
     ],
+  },
+  {
+    id: "security",
+    title: "Security",
+    items: [{ to: "/incidents", label: "Incidents", icon: ShieldAlert }],
   },
   {
     id: "ai",
