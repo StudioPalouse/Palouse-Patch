@@ -111,7 +111,7 @@ export const Input = (props: ComponentProps<"input">) => <input {...props} class
 export const Textarea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
   <textarea rows={3} {...props} className={cx(fieldClass, props.className)} />
 );
-export const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => <select {...props} className={cx(fieldClass, props.className)} />;
+export const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => <select {...props} className={cx(fieldClass, "select-chevron pr-9", props.className)} />;
 
 /**
  * A labelled control. The hint or error sits outside the label and is linked
