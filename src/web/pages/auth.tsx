@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNewPassword } from "../components/new-password.tsx";
 import { Button, ErrorBanner, Field, Input } from "../components/ui.tsx";
 import { authClient, inOAuthFlow, oauthRedirect } from "../lib/auth.ts";
-import { slugify } from "../lib/format.ts";
+import { openOrg } from "../lib/org.ts";
 import { isBlockedEmailDomain, WORK_EMAIL_MESSAGE } from "../../shared/email-domains.ts";
 
 /** Where to go after signing in or up: a same-site ?redirect=/path, else home. */
@@ -156,17 +156,14 @@ export function OnboardingPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const base = slugify(name) || "org";
-    const { data, error } = await authClient.organization.create({
-      name,
-      slug: `${base}-${Math.random().toString(36).slice(2, 6)}`,
-    });
+    // The server picks the real slug (the org's URL) from the name.
+    const { data, error } = await authClient.organization.create({ name, slug: `new-${crypto.randomUUID()}` });
     if (error || !data) {
       setBusy(false);
       return setError(error?.message ?? "Could not create organization");
     }
     await authClient.organization.setActive({ organizationId: data.id });
-    window.location.href = "/";
+    openOrg(data.slug);
   }
 
   return (

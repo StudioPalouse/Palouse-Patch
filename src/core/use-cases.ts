@@ -134,7 +134,7 @@ export async function createUseCase(ctx: Ctx, input: UseCaseInput) {
       notices.push(await reviewRequestNotice(tx, ctx, { kind: "use case", title: row!.title, path: `/use-cases/${row!.id}`, systemIds }));
     return row!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return created;
 }
 
@@ -176,7 +176,7 @@ export async function updateUseCase(ctx: Ctx, id: string, input: UseCaseInput) {
     });
     return row!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return updated;
 }
 
@@ -232,6 +232,6 @@ export async function reviewUseCase(ctx: Ctx, id: string, input: ReviewDecisionI
     notices.push(await decisionNotice(tx, ctx, before, { kind: "use case", title: row!.title, path: `/use-cases/${id}`, approved, note }));
     return row!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return reviewed;
 }

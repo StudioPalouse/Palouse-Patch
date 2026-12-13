@@ -3,7 +3,10 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import {
   ArrowDownUp,
   Building2,
+  Check,
   ChevronDown,
+  ChevronsUpDown,
+  Plus,
   ClipboardCheck,
   History,
   LayoutDashboard,
@@ -27,10 +30,11 @@ import {
   X,
 } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { api, type AiRequest, type SearchHit } from "../lib/api.ts";
+import { api, ApiError, type AiRequest, type SearchHit } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { entityPath } from "../lib/format.ts";
 import { useDebounced } from "../lib/hooks.ts";
+import { currentOrgSlug, openOrg, setCurrentOrgSlug, useMe, useMyOrgs } from "../lib/org.ts";
 import { useTheme, type Theme } from "../lib/theme.ts";
 import { label } from "../../shared/domain.ts";
 
@@ -174,7 +178,7 @@ function Sidebar({
         {!rail && (
           <div className="min-w-0 flex-1">
             <div className="text-lg leading-tight font-semibold text-leaf-800">Patch</div>
-            <div className="truncate text-xs text-stone-500">{orgName}</div>
+            <OrgMenu orgName={orgName} />
           </div>
         )}
         {!rail && onToggleRail && (
@@ -324,7 +328,7 @@ function GlobalSearch() {
 
 export function AppLayout() {
   const session = authClient.useSession();
-  const org = authClient.useActiveOrganization();
+  const me = useMe();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [rail, setRail] = useStored("patch-nav-rail", false);
@@ -378,17 +382,35 @@ export function AppLayout() {
   const awaiting = useQuery({
     queryKey: ["ai-requests", "awaiting"],
     queryFn: () => api.get<AiRequest[]>("/ai/requests?awaiting=me"),
-    enabled: !!session.data?.session.activeOrganizationId,
+    enabled: !!me.data,
     refetchInterval: 5 * 60_000,
   });
 
+  const meError = me.error instanceof ApiError ? me.error : null;
   useEffect(() => {
     if (session.isPending) return;
-    if (!session.data) navigate({ to: "/sign-in" });
-    else if (!session.data.session.activeOrganizationId) navigate({ to: "/onboarding" });
-  }, [session.isPending, session.data, navigate]);
+    if (!session.data) {
+      const here = window.location.pathname + window.location.search + window.location.hash;
+      navigate({ to: "/sign-in", search: here === "/" ? {} : { redirect: here } });
+    } else if (meError?.code === "no_organization") navigate({ to: "/onboarding" });
+  }, [session.isPending, session.data, meError?.code, navigate]);
 
-  if (session.isPending || !session.data?.session.activeOrganizationId) return null;
+  // A link without an org (/systems/123, or just /) opens in the org you used
+  // last: put its slug in the address bar. The page itself stays the same.
+  const orgSlug = me.data?.org.slug;
+  useEffect(() => {
+    if (!orgSlug || currentOrgSlug() === orgSlug) return;
+    setCurrentOrgSlug(orgSlug);
+    const { pathname, search, hash } = window.location;
+    window.history.replaceState(window.history.state, "", `/${orgSlug}${pathname === "/" ? "" : pathname}${search}${hash}`);
+  }, [orgSlug]);
+
+  if (session.isPending || !session.data) return null;
+  if (meError && (meError.code === "org_not_found" || meError.code === "not_a_member" || meError.code === "org_suspended")) {
+    return <OrgUnavailable error={meError} />;
+  }
+  if (!me.data) return null;
+  const orgName = me.data.org.name;
 
   const awaitingCount = awaiting.data?.length ?? 0;
   const signOut = async () => {
@@ -406,7 +428,7 @@ export function AppLayout() {
       <aside
         className={`sticky top-0 hidden h-screen shrink-0 border-r border-stone-200 bg-soil-100 transition-[width] duration-200 lg:block ${rail ? "w-16" : "w-60"}`}
       >
-        <Sidebar rail={rail} orgName={org.data?.name} awaiting={awaitingCount} onToggleRail={() => setRail(!rail)} />
+        <Sidebar rail={rail} orgName={orgName} awaiting={awaitingCount} onToggleRail={() => setRail(!rail)} />
       </aside>
       {menuOpen && (
         <div ref={drawerRef} className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
@@ -414,7 +436,7 @@ export function AppLayout() {
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-stone-200 bg-soil-100 shadow-xl">
             <Sidebar
               rail={false}
-              orgName={org.data?.name}
+              orgName={orgName}
               awaiting={awaitingCount}
               onNavigate={() => setMenuOpen(false)}
               onClose={() => setMenuOpen(false)}
@@ -479,6 +501,115 @@ export function AppLayout() {
         </main>
       </div>
     </div>
+  );
+}
+
+/** The org name under the logo; opens a menu to switch to another org or start one. */
+function OrgMenu({ orgName }: { orgName?: string }) {
+  const [open, setOpen] = useState(false);
+  const orgs = useMyOrgs();
+  const ref = useRef<HTMLDivElement>(null);
+  const slug = currentOrgSlug();
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+      ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Switch organization"
+        className="-ml-1 flex max-w-full items-center gap-1 rounded px-1 text-xs text-stone-500 hover:bg-white/70 hover:text-stone-800"
+      >
+        <span className="truncate">{orgName}</span>
+        <ChevronsUpDown className="h-3 w-3 shrink-0" aria-hidden />
+      </button>
+      {open && (
+        <div role="menu" aria-label="Organizations" className="absolute top-full left-0 z-30 mt-1 w-60 rounded-md border border-stone-200 bg-white py-1 shadow-lg">
+          <div className="px-3 pt-1 pb-1.5 text-xs font-semibold tracking-wide text-stone-500 uppercase">Your organizations</div>
+          {orgs.data?.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitem"
+              onClick={() => (o.slug === slug ? setOpen(false) : openOrg(o.slug))}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-leaf-50 focus:bg-leaf-50"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-stone-800">{o.name}</span>
+                <span className="block truncate text-xs text-stone-500">/{o.slug}</span>
+              </span>
+              {o.slug === slug && <Check className="h-4 w-4 shrink-0 text-leaf-700" aria-label="Current" />}
+            </button>
+          ))}
+          <div className="my-1 border-t border-stone-200" />
+          <Link
+            to="/onboarding"
+            role="menuitem"
+            className="flex items-center gap-2 px-3 py-2 text-sm text-stone-700 hover:bg-leaf-50 focus:bg-leaf-50"
+          >
+            <Plus className="h-4 w-4 shrink-0" aria-hidden />
+            New organization
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** An org address you can't open: it doesn't exist, you aren't in it, or it's suspended. */
+function OrgUnavailable({ error }: { error: ApiError }) {
+  const orgs = useMyOrgs();
+  const slug = currentOrgSlug();
+  const title =
+    error.code === "org_not_found" ? `There's no organization at /${slug}` : error.code === "org_suspended" ? "This organization is suspended" : `You aren't a member of /${slug}`;
+  const others = orgs.data?.filter((o) => o.slug !== slug) ?? [];
+  return (
+    <main id="main" className="mx-auto max-w-md px-4 py-16">
+      <img src="/favicon.svg" alt="Patch" className="mb-6 h-9 w-9" />
+      <h1 className="text-xl font-semibold text-stone-900">{title}</h1>
+      <p className="mt-2 text-sm text-stone-600">
+        {error.code === "not_a_member" ? "Ask one of its admins to invite you. " : error.code === "org_suspended" ? `${error.message} ` : "Check the address. "}
+        {others.length ? "You can open one of your organizations instead:" : ""}
+      </p>
+      {others.length > 0 && (
+        <ul className="mt-4 space-y-2">
+          {others.map((o) => (
+            <li key={o.id}>
+              <a
+                href={`/${o.slug}`}
+                className="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-800 hover:border-leaf-600"
+              >
+                {o.name}
+                <span className="text-xs font-normal text-stone-500">/{o.slug}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-6 text-sm">
+        <Link to="/onboarding" className="font-medium text-leaf-700 hover:underline">
+          Start a new organization
+        </Link>
+      </p>
+    </main>
   );
 }
 

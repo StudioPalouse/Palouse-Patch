@@ -1,3 +1,5 @@
+import { currentOrgSlug } from "./org.ts";
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -10,11 +12,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Headers for /api/v1: the org in the URL, so each tab works on its own org. */
+export function apiHeaders(json = false): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const slug = currentOrgSlug();
+  if (slug) headers["x-patch-org"] = slug;
+  if (json) headers["content-type"] = "application/json";
+  return headers;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/v1${path}`, {
     method,
     credentials: "include",
-    headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+    headers: apiHeaders(body !== undefined),
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (res.status === 204) return undefined as T;
@@ -231,6 +242,7 @@ export type ApiToken = {
 // AI governance
 export type Me = {
   orgId: string;
+  org: { id: string; name: string; slug: string };
   role: string;
   actor: { userId: string; label: string };
   isCouncil: boolean;

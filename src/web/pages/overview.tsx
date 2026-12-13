@@ -95,7 +95,7 @@ function Stat({ label, value, to }: { label: string; value: number | undefined; 
 }
 
 export function OverviewPage() {
-  const org = authClient.useActiveOrganization();
+  const org = useMe();
   const systems = useQuery({ queryKey: ["systems", "", ""], queryFn: () => api.get<System[]>("/systems") });
   const useCases = useQuery({ queryKey: ["use-cases", "", ""], queryFn: () => api.get<UseCase[]>("/use-cases") });
   const artifacts = useQuery({ queryKey: ["artifacts", "", ""], queryFn: () => api.get<Artifact[]>("/artifacts") });
@@ -108,7 +108,7 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader title={org.data?.name ?? "Overview"} subtitle="Your organization's systems at a glance." />
+      <PageHeader title={org.data?.org.name ?? "Overview"} subtitle="Your organization's systems at a glance." />
       {isEmpty && isAdmin && (
         <div className="mb-6 rounded-lg border border-leaf-200 bg-leaf-50 p-5">
           <h2 className="font-semibold text-leaf-800">Plant your first seeds</h2>

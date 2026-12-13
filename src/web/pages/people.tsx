@@ -143,7 +143,7 @@ function InvitePerson({ person }: { person: PersonDetail }) {
   const qc = useQueryClient();
   const invite = useMutation({
     mutationFn: async () => {
-      const { error } = await authClient.organization.inviteMember({ email: person.email!, role: "member" });
+      const { error } = await authClient.organization.inviteMember({ email: person.email!, role: "member", organizationId: me.data?.org.id });
       if (error) throw new Error(error.message ?? "Could not send the invitation");
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["person", person.id] }),
