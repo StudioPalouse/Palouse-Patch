@@ -6,6 +6,7 @@ import { pathOf } from "./systems.tsx";
 import { authClient } from "../lib/auth.ts";
 import { ActivityFeed } from "./activity.tsx";
 import { useMe } from "./ai.tsx";
+import { GettingStartedCard } from "./setup.tsx";
 import { label } from "../../shared/domain.ts";
 
 type AwaitingReview = {
@@ -104,26 +105,11 @@ export function OverviewPage() {
 
   const unowned = systems.data?.filter((s) => !s.owners?.length && s.lifecycle !== "retired") ?? [];
   const orphanArtifacts = (on?.artifacts ? artifacts.data : [])?.filter((a) => !a.ownerId && a.status !== "retired") ?? [];
-  const isEmpty = systems.data?.length === 0;
-  const isAdmin = !!useMe().data?.isAdmin;
 
   return (
     <>
       <PageHeader title={org.data?.org.name ?? "Overview"} subtitle="Your organization's systems at a glance." />
-      {isEmpty && isAdmin && (
-        <div className="mb-6 rounded-lg border border-leaf-200 bg-leaf-50 p-5">
-          <h2 className="font-semibold text-leaf-800">Plant your first seeds</h2>
-          <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-stone-700">
-            <li>Add the systems your teams rely on most.</li>
-            <li>Add the people who own them and assign business and technical owners.</li>
-            {on?.use_cases && <li>Describe the use cases each system supports.</li>}
-            {on?.artifacts && <li>Register artifacts built on platforms like Power Automate, Appian or Nintex.</li>}
-          </ol>
-          <div className="mt-4">
-            <LinkButton to="/systems/new">Add a system</LinkButton>
-          </div>
-        </div>
-      )}
+      <GettingStartedCard />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Systems" value={systems.data?.length} to="/systems" />
         {on?.use_cases && <Stat label="Use cases" value={useCases.data?.length} to="/use-cases" />}

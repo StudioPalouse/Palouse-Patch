@@ -170,6 +170,40 @@ export async function createSystem(ctx: Ctx, input: SystemInput) {
     .catch((e) => mapDbError(e, { unique: DUPLICATE }));
 }
 
+/**
+ * Add many systems at once (picked from the catalog, or found in an identity
+ * provider). Names already in Patch are skipped rather than failing the batch;
+ * anything else invalid fails it all.
+ */
+export async function createSystems(ctx: Ctx, inputs: SystemInput[]) {
+  requireAdmin(ctx, "Only admins can add systems");
+  if (inputs.length > 500) throw badRequest("Add at most 500 systems at a time");
+  const rows = inputs.map((i) => systemInput.parse(i));
+  if (rows.some((r) => r.kind === "service")) await requireFeature(ctx, "services");
+  return ctx.db.transaction(async (tx) => {
+    const existing = await tx.select({ name: systems.name }).from(systems).where(eq(systems.organizationId, ctx.orgId));
+    const taken = new Set(existing.map((r) => r.name.trim().toLowerCase()));
+    const created: (typeof systems.$inferSelect)[] = [];
+    const skipped: string[] = [];
+    for (const data of rows) {
+      const key = data.name.trim().toLowerCase();
+      if (taken.has(key)) {
+        skipped.push(data.name);
+        continue;
+      }
+      taken.add(key);
+      const vendor = await resolveVendor(tx, ctx, data);
+      const [row] = await tx
+        .insert(systems)
+        .values({ ...data, ...vendor, kind: data.kind ?? "system", organizationId: ctx.orgId })
+        .returning();
+      await recordAudit(tx, ctx, { action: "create", entityType: "system", entityId: row!.id, summary: `Created ${row!.kind} "${row!.name}"` });
+      created.push(row!);
+    }
+    return { created, skipped };
+  });
+}
+
 export async function updateSystem(ctx: Ctx, id: string, input: SystemInput) {
   const data = systemInput.parse(input);
   return ctx.db

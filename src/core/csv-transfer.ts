@@ -1,3 +1,4 @@
+import { matchVendor } from "../shared/vendor-match.ts";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import type { DB } from "../db/client.ts";
@@ -335,10 +336,8 @@ const vendorsDef: Definition = {
     return p;
   },
   async find(ctx, p) {
-    const [row] = await ctx.db
-      .select()
-      .from(vendors)
-      .where(and(eq(vendors.organizationId, ctx.orgId), eq(sql`lower(${vendors.name})`, String(p.name).toLowerCase())));
+    const all = await ctx.db.select().from(vendors).where(eq(vendors.organizationId, ctx.orgId));
+    const row = matchVendor(String(p.name), all).exact;
     return row ? { record: row, current: row } : null;
   },
   async save(ctx, found, p) {

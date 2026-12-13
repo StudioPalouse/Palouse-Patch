@@ -1,3 +1,4 @@
+import { useCatalog, VendorPicker } from "../components/vendor-picker.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, LifeBuoy } from "lucide-react";
 import { useParams, useRouterState } from "@tanstack/react-router";
@@ -88,7 +89,19 @@ export function SystemsPage({ kind = "system" }: { kind?: SystemKind }) {
 
   return (
     <>
-      <PageHeader title={copy.title} subtitle={copy.subtitle} actions={isAdmin && <LinkButton to={`${copy.base}/new`}>{copy.add}</LinkButton>} />
+      <PageHeader title={copy.title} subtitle={copy.subtitle} actions={
+          isAdmin && (
+            <>
+              {kind === "system" && (
+                <LinkButton to="/catalog" variant="secondary">
+                  Add from catalog
+                </LinkButton>
+              )}
+              <LinkButton to={`${copy.base}/new`}>{copy.add}</LinkButton>
+            </>
+          )
+        }
+      />
       <div className="mb-4 flex flex-wrap gap-2">
         <SearchInput value={q} onChange={setQ} placeholder={`Filter ${copy.title.toLowerCase()}…`} />
         <div className="w-44">
@@ -100,7 +113,18 @@ export function SystemsPage({ kind = "system" }: { kind?: SystemKind }) {
       ) : systems.data?.length === 0 ? (
         <EmptyState
           title={q || lifecycle ? `No ${copy.title.toLowerCase()} match` : `No ${copy.title.toLowerCase()} yet`}
-          action={isAdmin && !q && !lifecycle && <LinkButton to={`${copy.base}/new`}>{copy.first}</LinkButton>}
+          action={
+            isAdmin &&
+            !q &&
+            !lifecycle && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {kind === "system" && <LinkButton to="/catalog">Pick from the catalog</LinkButton>}
+                <LinkButton to={`${copy.base}/new`} variant={kind === "system" ? "secondary" : "primary"}>
+                  {copy.first}
+                </LinkButton>
+              </div>
+            )
+          }
         >
           {isAdmin ? copy.empty : `An admin adds ${copy.title.toLowerCase()} to Patch.`}
         </EmptyState>
@@ -706,8 +730,8 @@ export function SystemFormPage() {
 }
 
 function SystemForm({ id, initial, kind: initialKind }: { id?: string; initial?: System; kind: SystemKind }) {
-  const vendors = useQuery({ queryKey: ["vendors", ""], queryFn: () => api.get<Vendor[]>("/vendors") });
   const isAdmin = !!useMe().data?.isAdmin;
+  const catalog = useCatalog();
   const f = useEntityForm({
     path: "/systems",
     id,
@@ -725,9 +749,15 @@ function SystemForm({ id, initial, kind: initialKind }: { id?: string; initial?:
       isPlatform: initial?.isPlatform ?? false,
     },
   });
+  // Typing a well-known system's name offers to fill in its vendor, category and link.
+  const known = id ? undefined : catalog.data?.systems.find((e) => e.name.toLowerCase() === f.values.name.trim().toLowerCase());
+  const fillable = known && (!f.values.vendor || !f.values.category || !f.values.url);
   return (
     <>
-      <PageHeader title={id ? `Edit ${initial?.name}` : `Add a ${KIND_COPY[f.values.kind].one}`} />
+      <PageHeader
+        title={id ? `Edit ${initial?.name}` : `Add a ${KIND_COPY[f.values.kind].one}`}
+        subtitle={!id && isAdmin && <>Adding several? <TextLink to="/catalog">Pick them from the catalog</TextLink>.</>}
+      />
       <form onSubmit={f.submit} className="max-w-2xl space-y-5 rounded-lg border border-stone-200 bg-white p-6">
         <ErrorBanner error={f.error} />
         <Field label="Name" error={f.fieldErrors.name}>
@@ -736,9 +766,34 @@ function SystemForm({ id, initial, kind: initialKind }: { id?: string; initial?:
             value={f.values.name}
             onChange={(e) => f.set("name", e.target.value)}
             placeholder={f.values.kind === "service" ? "Principal 401(k)" : "Salesforce"}
+            list={id ? undefined : "catalog-names"}
+            autoComplete="off"
             autoFocus
           />
         </Field>
+        {!id && (
+          <datalist id="catalog-names">
+            {catalog.data?.systems.filter((e) => !e.inPatch).map((e) => (
+              <option key={e.name} value={e.name} />
+            ))}
+          </datalist>
+        )}
+        {fillable && (
+          <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600" role="status">
+            <span>
+              Found in the catalog: {known.vendor} · {known.category}.
+            </span>
+            <button
+              type="button"
+              className="font-medium text-leaf-700 hover:underline"
+              onClick={() =>
+                f.setValues((v) => ({ ...v, vendor: v.vendor || known.vendor, category: v.category || known.category, url: v.url || known.url }))
+              }
+            >
+              Fill in the rest
+            </button>
+          </div>
+        )}
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Type" hint={f.values.kind === "service" ? "An outside provider, like a 401(k), payroll or cap table" : "A tool or application your organization runs"}>
             <Select value={f.values.kind} onChange={(e) => f.set("kind", e.target.value as SystemKind)}>
@@ -747,13 +802,8 @@ function SystemForm({ id, initial, kind: initialKind }: { id?: string; initial?:
             </Select>
           </Field>
           <Field label="Vendor" error={f.fieldErrors.vendor ?? f.fieldErrors.vendorId} hint={isAdmin ? "Pick one or type a new name. One vendor can supply many systems." : "Pick an existing vendor. An admin adds new ones."}>
-            <Input list="vendor-options" value={f.values.vendor} onChange={(e) => f.set("vendor", e.target.value)} placeholder="Microsoft" />
+            <VendorPicker value={f.values.vendor} onChange={(v) => f.set("vendor", v)} canCreate={isAdmin} placeholder="Microsoft" />
           </Field>
-          <datalist id="vendor-options">
-            {vendors.data?.map((v) => (
-              <option key={v.id} value={v.name} />
-            ))}
-          </datalist>
           <Field label="Category" error={f.fieldErrors.category} hint="e.g. CRM, HR, Automation, AI assistant">
             <Input value={f.values.category} onChange={(e) => f.set("category", e.target.value)} />
           </Field>

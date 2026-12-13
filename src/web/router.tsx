@@ -17,6 +17,7 @@ import { AdminActivityPage, AdminAdminsPage, AdminLayout, AdminOrgPage, AdminOrg
 import { OverviewPage } from "./pages/overview.tsx";
 import { PeoplePage, PersonDetailPage, PersonFormPage } from "./pages/people.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
+import { CatalogPage, SetupPage } from "./pages/setup.tsx";
 import { ServicesPage, SystemDetailPage, SystemFormPage, SystemsPage } from "./pages/systems.tsx";
 import { VendorDetailPage, VendorFormPage, VendorsPage } from "./pages/vendors.tsx";
 import { IncidentDetailPage, IncidentFormPage, IncidentsPage } from "./pages/incidents.tsx";
@@ -69,6 +70,8 @@ const routeTree = root.addChildren([
     page("/", OverviewPage),
     page("/systems", () => <SystemsPage />),
     page("/systems/new", SystemFormPage),
+    page("/catalog", CatalogPage),
+    page("/setup", SetupPage),
     page("/systems/$id", SystemDetailPage),
     page("/systems/$id/edit", SystemFormPage),
     page("/services", ServicesPage),

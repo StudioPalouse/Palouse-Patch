@@ -1,0 +1,1 @@
+ALTER TABLE "org_settings" ADD COLUMN "checklist_dismissed_at" timestamp with time zone;
