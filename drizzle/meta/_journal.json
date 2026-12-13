@@ -85,6 +85,13 @@
       "when": 1797178166979,
       "tag": "0011_identity_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797178622020,
+      "tag": "0012_logos",
+      "breakpoints": true
     }
   ]
 }

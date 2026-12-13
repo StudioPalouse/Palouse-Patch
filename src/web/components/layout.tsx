@@ -33,6 +33,7 @@ import { api, ApiError, type AiRequest, type SearchHit } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { entityPath } from "../lib/format.ts";
 import { useDebounced } from "../lib/hooks.ts";
+import { SystemLogo } from "./logo.tsx";
 import { currentOrgSlug, openOrg, setCurrentOrgSlug, useMe, useMyOrgs } from "../lib/org.ts";
 import { useTheme, type Theme } from "../lib/theme.ts";
 import { label } from "../../shared/domain.ts";
@@ -314,9 +315,12 @@ function GlobalSearch() {
                 setQ("");
                 navigate({ to: entityPath(hit.type, hit.id) });
               }}
-              className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-leaf-50 focus:bg-leaf-50"
+              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-leaf-50 focus:bg-leaf-50"
             >
-              <span className="truncate font-medium text-stone-800">{hit.title}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                {hit.type === "system" && <SystemLogo system={{ id: hit.id, name: hit.title }} size="sm" />}
+                <span className="truncate font-medium text-stone-800">{hit.title}</span>
+              </span>
               <span className="shrink-0 text-xs text-stone-500">
                 {hit.type.replace("_", " ")}
                 {hit.subtitle ? ` · ${label(hit.subtitle)}` : ""}

@@ -1,11 +1,10 @@
 import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CatalogSystem } from "../lib/api.ts";
+import { UrlLogo } from "./logo.tsx";
 import { Loading, SearchInput } from "./ui.tsx";
 import { useCatalog } from "./vendor-picker.tsx";
 
-const TONES = ["bg-leaf-100 text-leaf-800", "bg-amber-100 text-amber-800", "bg-stone-200 text-stone-700", "bg-soil-100 text-stone-800"];
-const tone = (name: string) => TONES[[...name].reduce((h, c) => h + c.charCodeAt(0), 0) % TONES.length];
 
 /**
  * Popular systems to tick, by search or category. Systems already in Patch
@@ -62,9 +61,7 @@ export function CatalogPicker({ selected, onChange }: { selected: Set<string>; o
                 <label
                   className={`flex h-full items-center gap-3 rounded-lg border bg-white p-3 ${s.inPatch ? "cursor-default opacity-60" : "cursor-pointer hover:border-stone-300"} ${on ? "border-leaf-600 ring-1 ring-leaf-600" : "border-stone-200"}`}
                 >
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-sm font-semibold ${tone(s.name)}`} aria-hidden>
-                    {s.name[0]}
-                  </span>
+                  <UrlLogo url={s.url} name={s.name} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-stone-900">{s.name}</span>
                     <span className="block truncate text-xs text-stone-500">{s.inPatch ? "Already in Patch" : `${s.vendor} · ${s.category}`}</span>

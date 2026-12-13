@@ -5,6 +5,7 @@ Patch is an open source, lightweight catalog of the systems your business runs o
 - **Systems**: every tool and application, with lifecycle, criticality and vendor
 - **Quick start**: a new organization is set up in three steps (choose what to use, pick systems from a catalog of about 270 popular ones, invite the team), and admins can add many systems at once from the same catalog later. Vendor names are suggested as you type and likely typos ("Microsft") are caught before they become a new vendor
 - **Import from Microsoft Entra ID**: an admin connects the tenant once (read-only, by admin consent), checks for the enterprise apps people sign in to, and adds the ones they want as systems, matched to the catalog for vendor and category
+- **Logos**: every system and service shows its logo, taken from its link's site (or its vendor's) by Patch's server and cached, so browsers never load it from the vendor or a third party. Admins and owners can upload their own. Systems without one show their initial
 - **Getting help**: each system can say where to go when something breaks, either an email to the supporting team's help address or an external request form (Zendesk, ServiceNow, Jira Service Management...), behind a "Get help" button. Admins and the system's owners set it up
 - **Owners**: business owners, technical owners, admins and champions. Anyone can be named before they join Patch; each person shows whether they're in Patch, invited, or not yet, and is linked automatically when they join with the same email
 - **Use cases**: what the business actually uses each system for
@@ -55,6 +56,7 @@ Open http://localhost:3000, create an account and name your organization. To sto
 | `PATCH_ALLOW_SIGNUP` | `true` | Allow new accounts |
 | `PATCH_AUTO_MIGRATE` | `true` | Apply database migrations on startup |
 | `PATCH_ENTRA_CLIENT_ID`, `PATCH_ENTRA_CLIENT_SECRET` | | Your Microsoft app, so admins can find the apps their people sign in to with Entra ID (see [Entra ID import](docs/operations.md#entra-id-import)). Unset: hidden |
+| `PATCH_SITE_ICONS` | `true` | Fetch site icons for logos. Set `false` on installs without internet access (initials are shown instead) |
 | `PORT` | `3000` (`8080` in the image) | HTTP port |
 
 ## Development

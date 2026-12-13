@@ -1,8 +1,9 @@
+import { SystemLogo } from "../components/logo.tsx";
 import { useCatalog, VendorPicker } from "../components/vendor-picker.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, LifeBuoy } from "lucide-react";
 import { useParams, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   CRITICALITIES,
   LIFECYCLES,
@@ -81,7 +82,9 @@ export function SystemsPage({ kind = "system" }: { kind?: SystemKind }) {
   const [q, setQ] = useState("");
   const [lifecycle, setLifecycle] = useState("");
   const debounced = useDebounced(q);
-  const isAdmin = !!useMe().data?.isAdmin;
+  const me = useMe();
+  const isAdmin = !!me.data?.isAdmin;
+  const on = me.data?.features;
   const systems = useQuery({
     queryKey: ["systems", debounced, lifecycle, kind],
     queryFn: () => api.get<System[]>(`/systems${qs({ q: debounced, lifecycle, kind })}`),
@@ -129,14 +132,29 @@ export function SystemsPage({ kind = "system" }: { kind?: SystemKind }) {
           {isAdmin ? copy.empty : `An admin adds ${copy.title.toLowerCase()} to Patch.`}
         </EmptyState>
       ) : (
-        <Table head={kind === "service" ? ["Name", "Owners", "Status", "Lifecycle", "Criticality"] : ["Name", "Owners", "Status", "Lifecycle", "Criticality", "Use cases", "Artifacts"]}>
+        <Table
+          head={[
+            "Name",
+            "Owners",
+            "Status",
+            "Lifecycle",
+            "Criticality",
+            ...(kind === "system" && on?.use_cases ? ["Use cases"] : []),
+            ...(kind === "system" && on?.artifacts ? ["Artifacts"] : []),
+          ]}
+        >
           {systems.data?.map((s) => (
             <Row key={s.id} to={pathOf(s)}>
               <Td>
-                <TextLink to={pathOf(s)}>{s.name}</TextLink>
-                <div className="text-xs text-stone-500">
-                  {[s.vendor, s.category].filter(Boolean).join(" · ")}
-                  {s.isPlatform && <span className="ml-1 text-leaf-700">· Platform</span>}
+                <div className="flex items-center gap-3">
+                  <SystemLogo system={s} />
+                  <div className="min-w-0">
+                    <TextLink to={pathOf(s)}>{s.name}</TextLink>
+                    <div className="text-xs text-stone-500">
+                      {[s.vendor, s.category].filter(Boolean).join(" · ")}
+                      {s.isPlatform && <span className="ml-1 text-leaf-700">· Platform</span>}
+                    </div>
+                  </div>
                 </div>
               </Td>
               <Td className="text-stone-600">
@@ -149,12 +167,8 @@ export function SystemsPage({ kind = "system" }: { kind?: SystemKind }) {
               <Td>
                 <Badge value={s.criticality} />
               </Td>
-              {kind === "system" && (
-                <>
-                  <Td className="text-stone-600">{s.useCaseCount}</Td>
-                  <Td className="text-stone-600">{s.artifactCount}</Td>
-                </>
-              )}
+              {kind === "system" && on?.use_cases && <Td className="text-stone-600">{s.useCaseCount}</Td>}
+              {kind === "system" && on?.artifacts && <Td className="text-stone-600">{s.artifactCount}</Td>}
             </Row>
           ))}
         </Table>
@@ -605,6 +619,7 @@ export function SystemDetailPage() {
     <>
       <PageHeader
         title={s.name}
+        icon={<SystemLogo system={s} size="lg" />}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             {isService && <Badge>Service</Badge>}
@@ -729,6 +744,58 @@ export function SystemFormPage() {
   return <SystemForm id={id} initial={existing.data} kind={kind} />;
 }
 
+/** Upload a logo, or go back to the site's icon. Changes apply straight away, apart from the form's Save. */
+function LogoField({ system }: { system: SystemDetail }) {
+  const qc = useQueryClient();
+  const inputId = useId();
+  const refresh = () => qc.invalidateQueries({ queryKey: ["system", system.id] });
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error("Couldn't read that file"));
+        r.readAsDataURL(file);
+      });
+      await api.put(`/systems/${system.id}/logo`, { dataUrl });
+    },
+    onSuccess: refresh,
+  });
+  const remove = useMutation({ mutationFn: () => api.del(`/systems/${system.id}/logo`), onSuccess: refresh });
+  return (
+    <div className="space-y-1.5">
+      <span className="text-sm font-medium text-stone-700">Logo</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <SystemLogo system={system} size="lg" />
+        <label
+          htmlFor={inputId}
+          className="inline-flex cursor-pointer items-center rounded-md border border-control-border bg-white px-3.5 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 focus-within:ring-2 focus-within:ring-leaf-200"
+        >
+          {upload.isPending ? "Uploading…" : system.hasUploadedLogo ? "Upload a different logo" : "Upload a logo"}
+          <input
+            id={inputId}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) upload.mutate(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {system.hasUploadedLogo && (
+          <Button type="button" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            Use the site's icon
+          </Button>
+        )}
+      </div>
+      <ErrorBanner error={upload.error ?? remove.error} />
+      <span className="block text-xs text-stone-500">PNG, JPEG, WebP or GIF, up to 256 KB. Square images look best.</span>
+    </div>
+  );
+}
+
 function SystemForm({ id, initial, kind: initialKind }: { id?: string; initial?: System; kind: SystemKind }) {
   const isAdmin = !!useMe().data?.isAdmin;
   const catalog = useCatalog();
@@ -814,7 +881,8 @@ function SystemForm({ id, initial, kind: initialKind }: { id?: string; initial?:
             <EnumSelect values={CRITICALITIES} value={f.values.criticality} onChange={(v) => f.set("criticality", v)} />
           </Field>
         </div>
-        <Field label="Link" error={f.fieldErrors.url} hint="Where people sign in or find documentation">
+        {id && initial && <LogoField system={initial as SystemDetail} />}
+        <Field label="Link" error={f.fieldErrors.url} hint="Where people sign in or find documentation. Its site's icon becomes the logo, unless you upload one.">
           <Input value={f.values.url} onChange={(e) => f.set("url", e.target.value)} placeholder="https://" />
         </Field>
         <Field

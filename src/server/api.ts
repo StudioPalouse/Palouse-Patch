@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import * as aiCouncil from "../core/ai-council.ts";
 import * as aiInventory from "../core/ai-inventory.ts";
 import * as aiRequests from "../core/ai-requests.ts";
@@ -14,6 +14,7 @@ import { listAwaitingReview } from "../core/review.ts";
 import { orgSummary } from "../core/org-slugs.ts";
 import { getCatalog } from "../core/catalog.ts";
 import * as identity from "../core/identity.ts";
+import * as icons from "../core/site-icons.ts";
 import { entraConsent } from "./integrations.ts";
 import { dismissGettingStarted, gettingStarted } from "../core/getting-started.ts";
 import { getFeatures, requireFeature, setFeatures } from "../core/features.ts";
@@ -38,6 +39,21 @@ async function body(c: { req: { json: () => Promise<unknown> } }) {
   } catch {
     throw new AppError(400, "bad_request", "Request body must be JSON");
   }
+}
+
+/**
+ * Logos are user-influenced bytes served from Patch's own origin: the real type
+ * was sniffed when stored, and the CSP keeps an SVG opened directly from
+ * running anything.
+ */
+function image(c: Context<Env>, img: icons.Image | null) {
+  if (!img) return c.body(null, 404, { "cache-control": "private, max-age=3600" });
+  return c.body(new Uint8Array(img.data), 200, {
+    "content-type": img.contentType,
+    "cache-control": "private, max-age=86400",
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+  });
 }
 
 /** Which part of Patch a path belongs to, for parts an org can switch off. */
@@ -152,6 +168,16 @@ export const api = new Hono<Env>()
     }),
   )
   .post("/systems", async (c) => c.json({ data: await systems.createSystem(ctxOf(c), await body(c)) }, 201))
+  .get("/systems/:id/logo", async (c) => image(c, await icons.systemLogo(ctxOf(c), c.req.param("id"))))
+  .put("/systems/:id/logo", async (c) => {
+    await icons.setSystemLogo(ctxOf(c), c.req.param("id"), await body(c));
+    return c.body(null, 204);
+  })
+  .delete("/systems/:id/logo", async (c) => {
+    await icons.removeSystemLogo(ctxOf(c), c.req.param("id"));
+    return c.body(null, 204);
+  })
+  .get("/icons", async (c) => image(c, await icons.iconForUrl(ctxOf(c), c.req.query("url") ?? "")))
   .post("/systems/bulk", async (c) => {
     const b = await body(c);
     if (!Array.isArray(b?.systems)) throw new AppError(400, "bad_request", "Send the systems to add as `systems`");

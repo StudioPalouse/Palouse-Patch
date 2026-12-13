@@ -11,6 +11,8 @@ import { AppError } from "../core/errors.ts";
 import { api } from "./api.ts";
 import { integrationCallbacks } from "./integrations.ts";
 import { configureEntra } from "../core/identity.ts";
+import { setIconFetcher } from "../core/site-icons.ts";
+import { safeGet } from "./safe-fetch.ts";
 import { admin, isAdminHost } from "./admin.ts";
 import { auth, mcpOAuthEnabled } from "./auth.ts";
 import { config } from "./config.ts";
@@ -26,6 +28,8 @@ export function createApp() {
 
   // Core services raise notifications (AI council reviews); deliver them by email.
   configureEntra(config.entraClientId && config.entraClientSecret ? { clientId: config.entraClientId, clientSecret: config.entraClientSecret } : undefined);
+
+  setIconFetcher(config.siteIcons ? (url, opts) => safeGet(url, opts) : undefined);
 
   setNotifier(async ({ path, orgId, ...n }) => {
     const [org] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, orgId));

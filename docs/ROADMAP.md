@@ -24,6 +24,7 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 | 2026-12 | Settings in sections, with Import and export moved there; admins can turn parts of Patch off per organization |
 | 2026-12 | Onboarding: first-run setup, a catalog of popular systems and vendors to pick from, adding many systems at once, a getting-started checklist, and a vendor picker that catches typos |
 | 2026-12 | Import from Microsoft Entra ID: connect by admin consent, check for enterprise apps, add them as systems matched to the catalog |
+| 2026-12 | Logos for systems and services: site icons fetched safely by the server and cached, or uploaded by admins and owners |
 | 2026-12 | CSV import and export for systems and services, people, vendors and the AI inventory: preview each row before importing, all-or-nothing imports, blank cells never erase, owners and vendors added by name |
 
 ## Next

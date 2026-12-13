@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  customType,
   boolean,
   date,
   index,
@@ -11,6 +12,8 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 const id = () =>
   text("id")
@@ -909,3 +912,29 @@ export const identityConnections = pgTable(
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.provider] })],
 );
+
+/**
+ * Site icons Patch fetched itself, by domain, shared by every system on that
+ * domain. A row without data records a failed fetch, so it isn't retried
+ * on every page view.
+ */
+export const siteIcons = pgTable("site_icons", {
+  domain: text("domain").primaryKey(),
+  contentType: text("content_type"),
+  data: bytea("data"),
+  sourceUrl: text("source_url"),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A logo an admin or owner uploaded for one system; wins over the site icon. */
+export const systemLogos = pgTable("system_logos", {
+  systemId: text("system_id")
+    .primaryKey()
+    .references(() => systems.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  contentType: text("content_type").notNull(),
+  data: bytea("data").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

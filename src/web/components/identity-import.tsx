@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api.ts";
 import { timeAgo } from "../lib/format.ts";
+import { UrlLogo } from "./logo.tsx";
 import { Button, Card, ErrorBanner, Table, Td, TextLink } from "./ui.tsx";
 
 type Integrations = {
@@ -136,7 +137,12 @@ function EntraApps() {
                   <Td className="w-8">
                     <input type="checkbox" checked={picked.has(a.externalId)} onChange={() => toggle(a.externalId)} aria-label={`Add ${a.appName}`} />
                   </Td>
-                  <Td>{a.appName}</Td>
+                  <Td>
+                    <span className="flex items-center gap-2">
+                      <UrlLogo url={a.url} name={a.name} size="sm" />
+                      {a.appName}
+                    </span>
+                  </Td>
                   <Td>
                     <span className="font-medium text-stone-900">{a.name}</span>
                     <span className="block text-xs text-stone-500">
