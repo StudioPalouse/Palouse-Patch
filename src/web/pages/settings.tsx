@@ -1,8 +1,12 @@
 import { useFullOrg } from "../lib/org.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Card, ErrorBanner, Field, FormActions, Input, PageHeader, Reveal, Select } from "../components/ui.tsx";
-import { api, type ApiToken, type ConnectedApp } from "../lib/api.ts";
+import { Badge, Button, Card, ErrorBanner, Field, FormActions, Input, Loading, PageHeader, Reveal, Select, Switch } from "../components/ui.tsx";
+import { Link, useParams } from "@tanstack/react-router";
+import { Lock } from "lucide-react";
+import { FEATURES, type Features } from "../../shared/features.ts";
+import { ImportExportSection } from "./import-export.tsx";
+import { api, type ApiToken, type ConnectedApp, type Me } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
 import { AiCouncilCard } from "../components/ai-cards.tsx";
 import { useMe } from "./ai.tsx";
@@ -380,16 +384,190 @@ function MembersCard() {
   );
 }
 
+function OrganizationCard() {
+  const me = useMe();
+  const qc = useQueryClient();
+  const org = me.data?.org;
+  const [name, setName] = useState("");
+  const rename = useMutation({
+    mutationFn: async () => {
+      const { error } = await authClient.organization.update({ organizationId: org!.id, data: { name } });
+      if (error) throw new Error(error.message ?? "Could not rename the organization");
+    },
+    onSuccess: () => qc.invalidateQueries(),
+  });
+  if (!org) return <Loading />;
+  return (
+    <Card title="Organization">
+      <dl className="space-y-3 text-sm">
+        <div>
+          <dt className="text-stone-500">Name</dt>
+          <dd className="font-medium text-stone-900">{org.name}</dd>
+        </div>
+        <div>
+          <dt className="text-stone-500">Address</dt>
+          <dd className="font-medium text-stone-900">
+            {window.location.host}/{org.slug}
+          </dd>
+          <dd className="text-xs text-stone-500">Fixed, so links keep working. Only whoever runs Patch can change it, from the admin center.</dd>
+        </div>
+      </dl>
+      {me.data?.isAdmin && (
+        <div className="mt-4">
+          <Reveal label="Rename">
+            {(close) => (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  rename.mutate(undefined, { onSuccess: close });
+                }}
+              >
+                <ErrorBanner error={rename.error} />
+                <Field label="Organization name">
+                  <Input required value={name || org.name} onChange={(e) => setName(e.target.value)} />
+                </Field>
+                <FormActions label="Save" saving={rename.isPending} onCancel={() => (rename.reset(), setName(""), close())} />
+              </form>
+            )}
+          </Reveal>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function FeaturesCard() {
+  const me = useMe();
+  const qc = useQueryClient();
+  const features = me.data?.features;
+  const [draft, setDraft] = useState<Features | null>(null);
+  const save = useMutation({
+    mutationFn: (next: Features) => api.put<Features>("/settings/features", next),
+    onSuccess: async () => {
+      await qc.invalidateQueries();
+      setDraft(null);
+    },
+  });
+  if (!features) return <Loading />;
+  const editing = draft !== null;
+  const isAdmin = !!me.data?.isAdmin;
+  return (
+    <Card
+      title="Features"
+      actions={
+        isAdmin && !editing ? (
+          <Button variant="secondary" onClick={() => setDraft(features)}>
+            Edit
+          </Button>
+        ) : undefined
+      }
+    >
+      <p className="mb-4 text-sm text-stone-600">
+        Parts that are off disappear from the menu, search, the Overview and connected assistants for everyone. Their data is kept, so turning a part back on brings
+        everything back.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (draft) save.mutate(draft);
+        }}
+      >
+        <ErrorBanner error={save.error} />
+        <ul className="divide-y divide-stone-100">
+          {FEATURES.map((f) => (
+            <li key={f.key} className="py-3 first:pt-0">
+              {editing ? (
+                <Switch label={f.label} description={f.description} checked={draft[f.key]} onChange={(on) => setDraft((d) => d && { ...d, [f.key]: on })} />
+              ) : (
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-medium text-stone-900">{f.label}</div>
+                    <div className="text-sm text-stone-600">{f.description}</div>
+                  </div>
+                  <Badge value={features[f.key] ? "active" : "retired"}>{features[f.key] ? "On" : "Off"}</Badge>
+                </div>
+              )}
+            </li>
+          ))}
+          <li className="flex items-start justify-between gap-4 py-3 last:pb-0">
+            <div>
+              <div className="text-sm font-medium text-stone-900">Systems, People and Teams</div>
+              <div className="text-sm text-stone-600">The heart of the catalog.</div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs text-stone-500">
+              <Lock className="h-3.5 w-3.5" aria-hidden />
+              Always on
+            </span>
+          </li>
+        </ul>
+        {editing && (
+          <div className="mt-4">
+            <FormActions label="Save" saving={save.isPending} onCancel={() => (save.reset(), setDraft(null))} />
+          </div>
+        )}
+      </form>
+    </Card>
+  );
+}
+
+type Section = { id: string; label: string; render: () => React.ReactNode; show?: (me: Me) => boolean };
+const SECTION_GROUPS: { title: string; sections: Section[] }[] = [
+  {
+    title: "You",
+    sections: [
+      { id: "account", label: "Account", render: () => <AccountCard /> },
+      { id: "connected-apps", label: "Connected apps", render: () => <ConnectedAppsCard /> },
+      { id: "tokens", label: "API tokens", render: () => <TokensCard /> },
+    ],
+  },
+  {
+    title: "Organization",
+    sections: [
+      { id: "organization", label: "Organization", render: () => <OrganizationCard /> },
+      { id: "members", label: "Members", render: () => <MembersCard /> },
+      { id: "features", label: "Features", render: () => <FeaturesCard /> },
+      { id: "ai-council", label: "AI council", render: () => <AiCouncilCard />, show: (me) => me.features.ai },
+      { id: "import-export", label: "Import and export", render: () => <ImportExportSection /> },
+    ],
+  },
+];
+
 export function SettingsPage() {
+  const me = useMe();
+  const params = useParams({ strict: false }) as { section?: string };
+  if (!me.data) return <Loading />;
+  const groups = SECTION_GROUPS.map((g) => ({ ...g, sections: g.sections.filter((s) => !s.show || s.show(me.data!)) }));
+  const all = groups.flatMap((g) => g.sections);
+  const current = all.find((s) => s.id === params.section) ?? all[0]!;
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <AccountCard />
-        <MembersCard />
-        <ConnectedAppsCard />
-        <TokensCard />
-        <AiCouncilCard />
+      <div className="gap-8 lg:flex">
+        <nav aria-label="Settings" className="mb-6 shrink-0 lg:mb-0 lg:w-48">
+          {groups.map((g) => (
+            <div key={g.title} className="mb-4 last:mb-0">
+              <div className="mb-1 px-3 text-xs font-semibold tracking-wide text-stone-500 uppercase">{g.title}</div>
+              <ul className="flex flex-wrap gap-0.5 lg:block lg:space-y-0.5">
+                {g.sections.map((s) => (
+                  <li key={s.id}>
+                    <Link
+                      to={s.id === all[0]!.id ? "/settings" : `/settings/${s.id}`}
+                      aria-current={s.id === current.id ? "page" : undefined}
+                      className={`block rounded-md px-3 py-1.5 text-sm ${s.id === current.id ? "bg-white font-medium text-leaf-800 shadow-xs" : "text-stone-600 hover:bg-white/70 hover:text-stone-900"}`}
+                    >
+                      {s.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1">
+          <h2 className="sr-only">{current.label}</h2>
+          {current.render()}
+        </div>
       </div>
     </>
   );

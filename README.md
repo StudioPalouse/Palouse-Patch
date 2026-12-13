@@ -12,6 +12,7 @@ Patch is an open source, lightweight catalog of the systems your business runs o
 - **Activity log**: every change, who made it, and when
 - **Admin center** for whoever runs the install: every organization that has signed up, with suspend, rename, delete, member management and a read-only, logged view of each catalog (`PATCH_PLATFORM_ADMINS`, `PATCH_ADMIN_HOST`)
 - **Organization addresses**: every organization has its own address (`patch.palouse.ai/acme/`), and people who belong to several switch between them from the menu under the logo. Old links without an organization open in the one you used last
+- **Turn parts off**: admins can switch off Services, Vendors, Use cases, Artifacts, Security incidents or AI governance under Settings, Features. A part that is off disappears from the menu, search, the Overview and MCP, and its API answers 404; its data is kept for when it is switched back on
 - **Dark mode**: follows the system setting, or pick light or dark from the header
 - **REST API and MCP server**, so scripts and AI assistants like Claude and Microsoft Copilot can use Patch. Assistants connect by signing in (OAuth), or with a personal API token (read-only or read and write)
 
@@ -73,7 +74,7 @@ pnpm dev:web           # UI with hot reload on :5173
 
 ## API
 
-All endpoints live under `/api/v1` and accept either a browser session or `Authorization: Bearer <token>`. A token always acts in its own organization; a browser session can name one with the `x-patch-org: <slug>` header (the web app sends the slug from its address), otherwise it uses the organization last opened. Create tokens under Settings. Tokens are read-only unless you choose **Read and write**; a read-only token gets `403` on any change.
+All endpoints live under `/api/v1` and accept either a browser session or `Authorization: Bearer <token>`. A token always acts in its own organization; a browser session can name one with the `x-patch-org: <slug>` header (the web app sends the slug from its address), otherwise it uses the organization last opened. Create tokens under Settings, API tokens. Tokens are read-only unless you choose **Read and write**; a read-only token gets `403` on any change.
 
 ```bash
 curl -H "Authorization: Bearer $PATCH_TOKEN" https://your-patch/api/v1/systems

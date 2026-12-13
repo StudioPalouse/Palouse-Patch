@@ -877,3 +877,13 @@ export const organizationSuspensions = pgTable("organization_suspensions", {
   suspendedByUserId: text("suspended_by_user_id").references(() => user.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
+
+/** Per-org settings. A missing row means the defaults. */
+export const orgSettings = pgTable("org_settings", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  /** Parts of Patch this org switched off (see FEATURES in src/shared/features.ts). Stored as what's off, so new parts start on. */
+  disabledFeatures: text("disabled_features").array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

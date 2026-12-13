@@ -398,3 +398,49 @@ export function TextLink({ to, children }: { to: string; children: ReactNode }) 
     </Link>
   );
 }
+
+/** An on/off switch, labelled by `label` (shown) and described by `description`. */
+export function Switch({
+  checked,
+  onChange,
+  label: text,
+  description,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  label: ReactNode;
+  description?: ReactNode;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <div id={`${id}-l`} className="text-sm font-medium text-stone-900">
+          {text}
+        </div>
+        {description && (
+          <div id={`${id}-d`} className="text-sm text-stone-600">
+            {description}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby={`${id}-l`}
+        aria-describedby={description ? `${id}-d` : undefined}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={cx(
+          "relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition disabled:opacity-50",
+          checked ? "bg-accent" : "bg-stone-300",
+        )}
+      >
+        <span className={cx("inline-block h-4 w-4 rounded-full bg-white shadow-xs transition", checked ? "translate-x-4.5" : "translate-x-0.5")} />
+      </button>
+    </div>
+  );
+}

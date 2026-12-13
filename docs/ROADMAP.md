@@ -21,6 +21,7 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 | 2026-12 | Admin center for master admins: every organization, suspend, rename, delete, members, read-only catalog, activity log |
 | 2026-12 | Services (outside providers like Principal or Carta) alongside systems; vendors with an external contact and many systems each; status page links; status updates posted by owners during outages; security incidents with per-system impact and the vendor's response |
 | 2026-12 | Organization addresses (`/{slug}/`), an org switcher, and old links redirected into your current org |
+| 2026-12 | Settings in sections, with Import and export moved there; admins can turn parts of Patch off per organization |
 | 2026-12 | CSV import and export for systems and services, people, vendors and the AI inventory: preview each row before importing, all-or-nothing imports, blank cells never erase, owners and vendors added by name |
 
 ## Next

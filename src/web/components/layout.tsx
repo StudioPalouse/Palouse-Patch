@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  ArrowDownUp,
   Building2,
   Check,
   ChevronDown,
@@ -37,8 +36,9 @@ import { useDebounced } from "../lib/hooks.ts";
 import { currentOrgSlug, openOrg, setCurrentOrgSlug, useMe, useMyOrgs } from "../lib/org.ts";
 import { useTheme, type Theme } from "../lib/theme.ts";
 import { label } from "../../shared/domain.ts";
+import type { Feature, Features } from "../../shared/features.ts";
 
-type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: "awaiting" };
+type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: "awaiting"; feature?: Feature };
 type NavGroup = { id: string; title?: string; items: NavItem[] };
 
 const NAV: NavGroup[] = [
@@ -48,23 +48,23 @@ const NAV: NavGroup[] = [
     title: "Catalog",
     items: [
       { to: "/systems", label: "Systems", icon: Server },
-      { to: "/services", label: "Services", icon: Handshake },
-      { to: "/vendors", label: "Vendors", icon: Building2 },
-      { to: "/use-cases", label: "Use cases", icon: Target },
-      { to: "/artifacts", label: "Artifacts", icon: Workflow },
+      { to: "/services", label: "Services", icon: Handshake, feature: "services" },
+      { to: "/vendors", label: "Vendors", icon: Building2, feature: "vendors" },
+      { to: "/use-cases", label: "Use cases", icon: Target, feature: "use_cases" },
+      { to: "/artifacts", label: "Artifacts", icon: Workflow, feature: "artifacts" },
     ],
   },
   {
     id: "security",
     title: "Security",
-    items: [{ to: "/incidents", label: "Incidents", icon: ShieldAlert }],
+    items: [{ to: "/incidents", label: "Incidents", icon: ShieldAlert, feature: "incidents" }],
   },
   {
     id: "ai",
     title: "AI governance",
     items: [
-      { to: "/ai", label: "AI tools", icon: Sparkles, exact: true },
-      { to: "/ai/requests", label: "AI requests", icon: ClipboardCheck, badge: "awaiting" },
+      { to: "/ai", label: "AI tools", icon: Sparkles, exact: true, feature: "ai" },
+      { to: "/ai/requests", label: "AI requests", icon: ClipboardCheck, badge: "awaiting", feature: "ai" },
     ],
   },
   {
@@ -73,7 +73,6 @@ const NAV: NavGroup[] = [
     items: [
       { to: "/people", label: "People", icon: User },
       { to: "/teams", label: "Teams", icon: Users },
-      { to: "/import-export", label: "Import and export", icon: ArrowDownUp },
     ],
   },
 ];
@@ -135,6 +134,7 @@ function NavLink({ item, rail, badge, onNavigate }: { item: NavItem; rail: boole
 function Sidebar({
   rail,
   orgName,
+  features,
   awaiting,
   onNavigate,
   onToggleRail,
@@ -144,6 +144,7 @@ function Sidebar({
   rail: boolean;
   footer?: ReactNode;
   orgName?: string;
+  features: Features;
   awaiting: number;
   onNavigate?: () => void;
   onToggleRail?: () => void;
@@ -199,7 +200,9 @@ function Sidebar({
         )}
       </div>
       <nav aria-label="Main" className={`flex-1 overflow-y-auto pb-4 ${rail ? "px-2" : "px-3"}`}>
-        {NAV.map((group, gi) => {
+        {NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.feature || features[i.feature]) }))
+          .filter((g) => g.items.length > 0)
+          .map((group, gi) => {
           // A group with the current page in it stays open so you can see where you are.
           const open = rail || !group.title || !closed.includes(group.id) || group.items.some((i) => isActive(i, path));
           return (
@@ -382,7 +385,7 @@ export function AppLayout() {
   const awaiting = useQuery({
     queryKey: ["ai-requests", "awaiting"],
     queryFn: () => api.get<AiRequest[]>("/ai/requests?awaiting=me"),
-    enabled: !!me.data,
+    enabled: !!me.data?.features.ai,
     refetchInterval: 5 * 60_000,
   });
 
@@ -428,7 +431,7 @@ export function AppLayout() {
       <aside
         className={`sticky top-0 hidden h-screen shrink-0 border-r border-stone-200 bg-soil-100 transition-[width] duration-200 lg:block ${rail ? "w-16" : "w-60"}`}
       >
-        <Sidebar rail={rail} orgName={orgName} awaiting={awaitingCount} onToggleRail={() => setRail(!rail)} />
+        <Sidebar rail={rail} orgName={orgName} features={me.data.features} awaiting={awaitingCount} onToggleRail={() => setRail(!rail)} />
       </aside>
       {menuOpen && (
         <div ref={drawerRef} className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
@@ -437,6 +440,7 @@ export function AppLayout() {
             <Sidebar
               rail={false}
               orgName={orgName}
+              features={me.data.features}
               awaiting={awaitingCount}
               onNavigate={() => setMenuOpen(false)}
               onClose={() => setMenuOpen(false)}

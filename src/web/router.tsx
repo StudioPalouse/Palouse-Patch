@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from "@tanstack/react-router";
 import { AppLayout } from "./components/layout.tsx";
 import { orgRewrite } from "./lib/org.ts";
 import { ActivityPage } from "./pages/activity.tsx";
@@ -14,7 +14,6 @@ import {
 } from "./pages/auth.tsx";
 import { OAuthConsentPage, OAuthOrganizationPage } from "./pages/oauth.tsx";
 import { AdminActivityPage, AdminAdminsPage, AdminLayout, AdminOrgPage, AdminOrgsPage } from "./pages/admin.tsx";
-import { ImportExportPage } from "./pages/import-export.tsx";
 import { OverviewPage } from "./pages/overview.tsx";
 import { PeoplePage, PersonDetailPage, PersonFormPage } from "./pages/people.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
@@ -105,9 +104,11 @@ const routeTree = root.addChildren([
     page("/ai/requests/new", AiRequestFormPage),
     page("/ai/requests/$id", AiRequestDetailPage),
     page("/ai/requests/$id/edit", AiRequestFormPage),
-    page("/import-export", ImportExportPage),
+    // Import and export moved into Settings.
+    page("/import-export", () => <Navigate to="/settings/import-export" replace />),
     page("/activity", ActivityPage),
     page("/settings", SettingsPage),
+    page("/settings/$section", SettingsPage),
   ]),
 ]);
 

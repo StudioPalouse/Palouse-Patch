@@ -1,3 +1,4 @@
+import { IfFeature } from "../components/feature.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
@@ -139,6 +140,7 @@ export function VendorDetailPage() {
               </ul>
             )}
           </Card>
+          <IfFeature feature="incidents">
           <Card title="Security incidents" actions={v.canEdit && <LinkButton to={`/incidents/new?vendorId=${id}`} variant="secondary">Log incident</LinkButton>}>
             {v.incidents.length === 0 ? (
               <p className="text-sm text-stone-500">No incidents logged for {v.name}.</p>
@@ -156,6 +158,7 @@ export function VendorDetailPage() {
               </ul>
             )}
           </Card>
+          </IfFeature>
         </div>
         <div className="space-y-6">
           <Card title="Contact">

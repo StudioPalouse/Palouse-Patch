@@ -1,3 +1,4 @@
+import { IfFeature } from "../components/feature.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
@@ -114,6 +115,7 @@ export function PersonDetailPage() {
               </ul>
             )}
           </Card>
+          <IfFeature feature="artifacts">
           <Card title="Artifacts">
             {p.artifacts.length === 0 ? (
               <p className="text-sm text-stone-500">No artifacts.</p>
@@ -131,6 +133,7 @@ export function PersonDetailPage() {
               </ul>
             )}
           </Card>
+          </IfFeature>
         </div>
       </div>
     </>
