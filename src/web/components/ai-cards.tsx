@@ -1,3 +1,4 @@
+import { useFullOrg } from "../lib/org.ts";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -398,7 +399,7 @@ type StageDraft = { name: string; description: string; rule: string; minTier: st
 const emptyStage: StageDraft = { name: "", description: "", rule: "any", minTier: "low", memberUserIds: [] };
 
 function StageForm({ initial, onSave, onCancel, saving, submitLabel }: { initial: StageDraft; onSave: (s: StageDraft) => void; onCancel?: () => void; saving: boolean; submitLabel: string }) {
-  const org = authClient.useActiveOrganization();
+  const org = useFullOrg();
   const [v, setV] = useState(initial);
   return (
     <form

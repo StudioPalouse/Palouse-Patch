@@ -1,3 +1,4 @@
+import { useFullOrg } from "../lib/org.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge, Button, Card, ErrorBanner, Field, FormActions, Input, PageHeader, Reveal, Select } from "../components/ui.tsx";
@@ -245,7 +246,7 @@ function AccountCard() {
 }
 
 function MembersCard() {
-  const org = authClient.useActiveOrganization();
+  const org = useFullOrg();
   const config = useQuery({ queryKey: ["config"], queryFn: () => fetch("/api/config").then((r) => r.json()) });
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"member" | "admin">("member");
@@ -257,7 +258,7 @@ function MembersCard() {
   const qc = useQueryClient();
   const setRole = useMutation({
     mutationFn: async ({ memberId, role }: { memberId: string; role: "admin" | "member" }) => {
-      const { error } = await authClient.organization.updateMemberRole({ memberId, role });
+      const { error } = await authClient.organization.updateMemberRole({ memberId, role, organizationId: me.data?.org.id });
       if (error) throw new Error(error.message ?? "Could not change the role");
     },
     onMutate: () => {
@@ -284,7 +285,7 @@ function MembersCard() {
     e.preventDefault();
     setError(null);
     setMessage(null);
-    const { error } = await authClient.organization.inviteMember({ email, role: inviteRole });
+    const { error } = await authClient.organization.inviteMember({ email, role: inviteRole, organizationId: me.data?.org.id });
     if (error) return setError(error.message ?? "Could not invite");
     setMessage(
       config.data?.mailEnabled

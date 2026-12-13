@@ -10,12 +10,6 @@ export function timeAgo(iso: string) {
   return new Date(iso).toLocaleDateString();
 }
 
-export const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
 
 export const entityPath = (type: string, id: string) =>
   ({ system: `/systems/${id}`, use_case: `/use-cases/${id}`, artifact: `/artifacts/${id}`, person: `/people/${id}`, team: `/teams/${id}`, ai_request: `/ai/requests/${id}`, ai_council: `/settings#ai-council`, vendor: `/vendors/${id}`, incident: `/incidents/${id}` })[

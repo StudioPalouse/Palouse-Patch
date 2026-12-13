@@ -4,7 +4,9 @@ import { secureHeaders } from "hono/secure-headers";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
-import { sql } from "../db/client.ts";
+import { eq } from "drizzle-orm";
+import { db, sql } from "../db/client.ts";
+import { organization } from "../db/schema.ts";
 import { AppError } from "../core/errors.ts";
 import { api } from "./api.ts";
 import { admin, isAdminHost } from "./admin.ts";
@@ -21,7 +23,10 @@ export function createApp() {
   const app = new Hono();
 
   // Core services raise notifications (AI council reviews); deliver them by email.
-  setNotifier(({ path, ...n }) => sendMail(actionEmail({ ...n, url: `${config.baseUrl}${path}` })));
+  setNotifier(async ({ path, orgId, ...n }) => {
+    const [org] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, orgId));
+    await sendMail(actionEmail({ ...n, url: `${config.baseUrl}${org ? `/${org.slug}` : ""}${path}` }));
+  });
 
   app.use("*", secureHeaders());
 

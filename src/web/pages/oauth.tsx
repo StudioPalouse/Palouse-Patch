@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, ErrorBanner, Field, Input, Loading } from "../components/ui.tsx";
 import { authClient, oauthRedirect } from "../lib/auth.ts";
-import { slugify } from "../lib/format.ts";
 import { Shell } from "./auth.tsx";
 
 /**
@@ -64,7 +63,7 @@ export function OAuthOrganizationPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error } = await authClient.organization.create({ name, slug: `${slugify(name) || "org"}-${Math.random().toString(36).slice(2, 6)}` });
+    const { data, error } = await authClient.organization.create({ name, slug: `new-${crypto.randomUUID()}` });
     if (error || !data) {
       setBusy(false);
       return setError(error?.message ?? "Could not create organization");

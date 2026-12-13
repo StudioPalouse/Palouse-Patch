@@ -1,7 +1,8 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { and, eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { member } from "../db/schema.ts";
+import { member, session as sessionTable } from "../db/schema.ts";
+import { orgBySlug } from "../core/org-slugs.ts";
 import type { Ctx, OrgRole } from "../core/context.ts";
 import { AppError } from "../core/errors.ts";
 import { ctxFromApiToken } from "../core/tokens.ts";
@@ -11,6 +12,9 @@ async function refuseSuspended(orgId: string) {
   if (await isOrgSuspended(db, orgId)) throw new AppError(403, "org_suspended", SUSPENDED_MESSAGE);
 }
 import { auth } from "./auth.ts";
+
+/** Header the web app uses to say which org (by slug) a request is for. */
+export const ORG_HEADER = "x-patch-org";
 
 export type Env = { Variables: { ctx: Ctx } };
 
@@ -30,14 +34,27 @@ export const requireOrg: MiddlewareHandler<Env> = async (c, next) => {
 
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) throw new AppError(401, "unauthorized", "Sign in required");
-  const orgId = session.session.activeOrganizationId;
+  // The web app sends the org from its URL (/acme/...), so each tab works on
+  // its own org. Without it (scripts using a session), the active org.
+  const slug = c.req.header(ORG_HEADER)?.trim().toLowerCase();
+  let orgId = session.session.activeOrganizationId;
+  if (slug) {
+    const org = await orgBySlug(db, slug);
+    if (!org) throw new AppError(404, "org_not_found", "There's no organization at that address");
+    orgId = org.id;
+  }
   if (!orgId) throw new AppError(403, "no_organization", "Create or join an organization first");
   const [membership] = await db
     .select({ role: member.role })
     .from(member)
     .where(and(eq(member.organizationId, orgId), eq(member.userId, session.user.id)));
-  if (!membership) throw new AppError(403, "forbidden", "You are not a member of this organization");
+  if (!membership) throw new AppError(403, "not_a_member", "You are not a member of this organization");
   await refuseSuspended(orgId);
+  // Remember the org last opened: "/" and links without an org go there, and
+  // Better Auth's own organization calls (invitations, member roles) act on it.
+  if (orgId !== session.session.activeOrganizationId) {
+    await db.update(sessionTable).set({ activeOrganizationId: orgId }).where(eq(sessionTable.id, session.session.id));
+  }
   c.set("ctx", {
     db,
     orgId,

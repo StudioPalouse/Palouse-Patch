@@ -11,6 +11,7 @@ import * as people from "../core/people.ts";
 import { search } from "../core/search.ts";
 import { isAdmin, ownedSystemIds } from "../core/authz.ts";
 import { listAwaitingReview } from "../core/review.ts";
+import { orgSummary } from "../core/org-slugs.ts";
 import * as incidents from "../core/incidents.ts";
 import * as status from "../core/status.ts";
 import * as systems from "../core/systems.ts";
@@ -43,6 +44,7 @@ export const api = new Hono<Env>()
     return c.json({
       data: {
         orgId: ctx.orgId,
+        org: await orgSummary(ctx),
         role: ctx.role,
         actor: ctx.actor,
         readOnly: !!ctx.readOnly,

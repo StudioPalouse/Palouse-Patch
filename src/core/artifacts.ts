@@ -82,7 +82,7 @@ export async function createArtifact(ctx: Ctx, input: ArtifactInput) {
       notices.push(await reviewRequestNotice(tx, ctx, { kind: "artifact", title: row!.name, path: `/artifacts/${row!.id}`, systemIds: [data.systemId] }));
     return row!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return created;
 }
 
@@ -114,7 +114,7 @@ export async function updateArtifact(ctx: Ctx, id: string, input: ArtifactInput)
       notices.push(await reviewRequestNotice(tx, ctx, { kind: "artifact", title: row!.name, path: `/artifacts/${id}`, systemIds: [data.systemId] }));
     return row!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return updated;
 }
 
@@ -168,6 +168,6 @@ export async function reviewArtifact(ctx: Ctx, id: string, input: ReviewDecision
     notices.push(await decisionNotice(tx, ctx, before, { kind: "artifact", title: row!.name, path: `/artifacts/${id}`, approved, note }));
     return row!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return reviewed;
 }

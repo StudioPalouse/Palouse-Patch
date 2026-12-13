@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
 import { AppLayout } from "./components/layout.tsx";
+import { orgRewrite } from "./lib/org.ts";
 import { ActivityPage } from "./pages/activity.tsx";
 import { AiInventoryPage, AiRequestDetailPage, AiRequestFormPage, AiRequestsPage } from "./pages/ai.tsx";
 import { ArtifactDetailPage, ArtifactFormPage, ArtifactsPage } from "./pages/artifacts.tsx";
@@ -110,4 +111,4 @@ const routeTree = root.addChildren([
   ]),
 ]);
 
-export const router = createRouter({ routeTree, defaultPreload: "intent" });
+export const router = createRouter({ routeTree, defaultPreload: "intent", rewrite: orgRewrite });

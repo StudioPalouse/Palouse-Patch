@@ -1,3 +1,4 @@
+import { slugProblem } from "../shared/org-slug.ts";
 import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DB } from "../db/client.ts";
@@ -165,8 +166,10 @@ const orgEditInput = z.object({
     .trim()
     .toLowerCase()
     .min(1, "Required")
-    .max(100)
-    .regex(/^[a-z0-9-]+$/, "Lowercase letters, numbers and dashes only"),
+    .superRefine((slug, ctx) => {
+      const problem = slugProblem(slug);
+      if (problem) ctx.addIssue({ code: "custom", message: problem });
+    }),
 });
 
 export async function updateOrg(p: PlatformCtx, id: string, input: z.input<typeof orgEditInput>) {

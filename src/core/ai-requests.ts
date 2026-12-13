@@ -175,7 +175,7 @@ export async function createRequest(ctx: Ctx, input: AiRequestInput) {
     notices.push(reviewNotice(req!, first, await reviewersFor(tx, ctx.orgId, first, req!.requesterUserId)));
     return req!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return row;
 }
 
@@ -218,7 +218,7 @@ export async function resubmitRequest(ctx: Ctx, id: string, input: AiRequestInpu
     notices.push(reviewNotice(req!, first, await reviewersFor(tx, ctx.orgId, first, req!.requesterUserId)));
     return req!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return row;
 }
 
@@ -257,7 +257,7 @@ export async function commentOnRequest(ctx: Ctx, id: string, input: { comment: s
         path: `/ai/requests/${id}`,
       });
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
 }
 
 /**
@@ -435,7 +435,7 @@ export async function decideRequest(ctx: Ctx, id: string, input: AiDecisionInput
     });
     return row!;
   });
-  await notify(notices);
+  await notify(ctx.orgId, notices);
   return result;
 }
 

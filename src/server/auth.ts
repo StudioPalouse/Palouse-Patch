@@ -13,6 +13,7 @@ import { config } from "./config.ts";
 import { actionEmail, sendMail } from "./mail.ts";
 import { linkMemberToPerson } from "../core/people.ts";
 import { isBlockedEmailDomain, WORK_EMAIL_MESSAGE } from "../shared/email-domains.ts";
+import { uniqueOrgSlug } from "../core/org-slugs.ts";
 
 /**
  * OAuth for MCP needs an HTTPS base URL (clients refuse anything else), or
@@ -156,6 +157,16 @@ export const auth = betterAuth({
       // Members show up in the People directory (and inherit ownerships made
       // for their email before they joined).
       organizationHooks: {
+        // Patch picks the slug (the org's URL, /acme/...) from the name, and
+        // it's fixed after that: only the admin center changes it.
+        beforeCreateOrganization: async ({ organization }) => ({
+          data: { ...organization, slug: await uniqueOrgSlug(db, organization.name ?? "") },
+        }),
+        beforeUpdateOrganization: async ({ organization }) => {
+          if (organization.slug !== undefined) {
+            throw new APIError("FORBIDDEN", { message: "An organization's address can only be changed from the Patch admin center" });
+          }
+        },
         afterCreateOrganization: async ({ organization, user }) => void (await linkMemberToPerson(db, organization.id, user)),
         afterAcceptInvitation: async ({ organization, user }) => void (await linkMemberToPerson(db, organization.id, user)),
         afterAddMember: async ({ organization, user }) => void (await linkMemberToPerson(db, organization.id, user)),
