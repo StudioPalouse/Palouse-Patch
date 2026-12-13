@@ -36,7 +36,8 @@ export const requireOrg: MiddlewareHandler<Env> = async (c, next) => {
   if (!session) throw new AppError(401, "unauthorized", "Sign in required");
   // The web app sends the org from its URL (/acme/...), so each tab works on
   // its own org. Without it (scripts using a session), the active org.
-  const slug = c.req.header(ORG_HEADER)?.trim().toLowerCase();
+  // Plain links (CSV downloads) can't send a header, so ?org= works too.
+  const slug = (c.req.header(ORG_HEADER) ?? c.req.query("org"))?.trim().toLowerCase();
   let orgId = session.session.activeOrganizationId;
   if (slug) {
     const org = await orgBySlug(db, slug);

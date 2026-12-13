@@ -12,6 +12,9 @@ import { listAudit } from "../src/core/audit.ts";
 import { setNotifier } from "../src/core/notify.ts";
 import { ctxFromOAuth } from "../src/core/tokens.ts";
 import { createMcpServer } from "../src/server/mcp.ts";
+import { FEATURE_KEYS, type Features } from "../src/shared/features.ts";
+
+const allOn = Object.fromEntries(FEATURE_KEYS.map((k) => [k, true])) as Features;
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { db } from "../src/db/client.ts";
@@ -115,12 +118,12 @@ describe("MCP server", () => {
 
     const hits = await callTool(token, "search", { query: "invoice" });
     expect(hits.data.map((h: any) => h.type).sort()).toEqual(["artifact", "use_case"]);
-    expect(hits.data.find((h: any) => h.type === "artifact").url).toBe(`http://localhost:3000/artifacts/${s.flow.id}`);
+    expect(hits.data.find((h: any) => h.type === "artifact").url).toBe(`http://localhost:3000/${ctx.orgId}/artifacts/${s.flow.id}`);
 
     // "Power Platform" matches exactly even though "Power BI" also contains "Power".
     const sys = await callTool(token, "get_system", { system: "power platform" });
     expect(sys.isError).toBe(false);
-    expect(sys.data).toMatchObject({ id: s.power.id, name: "Power Platform", url: `http://localhost:3000/systems/${s.power.id}` });
+    expect(sys.data).toMatchObject({ id: s.power.id, name: "Power Platform", url: `http://localhost:3000/${ctx.orgId}/systems/${s.power.id}` });
     expect(sys.data.organizationId).toBeUndefined();
     expect(sys.data.owners).toEqual([expect.objectContaining({ name: "Ada Lovelace", role: "technical" })]);
     expect(sys.data.artifacts[0]).toMatchObject({ name: "Invoice approval flow", owner: "Ada Lovelace" });
@@ -176,7 +179,7 @@ describe("MCP server", () => {
     expect(vendor.data.systems).toEqual([expect.objectContaining({ name: "Principal 401(k)", currentStatus: expect.objectContaining({ status: "outage" }) })]);
 
     const open = await callTool(token, "list_incidents", { openOnly: true });
-    expect(open.data).toEqual([expect.objectContaining({ title: "Principal ransomware", affectedCount: 1, url: `http://localhost:3000/incidents/${inc.id}` })]);
+    expect(open.data).toEqual([expect.objectContaining({ title: "Principal ransomware", affectedCount: 1, url: `http://localhost:3000/${ctx.orgId}/incidents/${inc.id}` })]);
     const one = await callTool(token, "list_incidents", { incident: "ransomware" });
     expect(one.data.impacts).toEqual([expect.objectContaining({ system: "Principal 401(k)", impact: "affected", vendorResponse: "Restoring from backups" })]);
 
@@ -300,7 +303,7 @@ describe("MCP write tools", () => {
       team: { id: team.id, name: "Finance" },
       // No council stages configured, so it falls back to admin approval.
       waitingOn: { stage: "Admin approval" },
-      url: `http://localhost:3000/ai/requests/${res.data.id}`,
+      url: `http://localhost:3000/${ctx.orgId}/ai/requests/${res.data.id}`,
     });
     expect(sent).toEqual(["AI tool review: Invoice summariser (Admin approval)"]);
 
@@ -334,7 +337,7 @@ describe("MCP write tools", () => {
       const ctx = await ctxFromOAuth(db, { userId: owner.actor.userId, orgId: owner.orgId, clientId: "test-client", scopes });
       const client = new Client({ name: "test", version: "1" });
       const [a, b] = InMemoryTransport.createLinkedPair();
-      await Promise.all([createMcpServer(ctx!).connect(a), client.connect(b)]);
+      await Promise.all([createMcpServer(ctx!, { orgSlug: "test", features: allOn }).connect(a), client.connect(b)]);
       return client;
     };
 

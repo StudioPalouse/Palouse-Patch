@@ -12,6 +12,8 @@ import { search } from "../core/search.ts";
 import { isAdmin, ownedSystemIds } from "../core/authz.ts";
 import { listAwaitingReview } from "../core/review.ts";
 import { orgSummary } from "../core/org-slugs.ts";
+import { getFeatures, requireFeature, setFeatures } from "../core/features.ts";
+import type { Feature } from "../shared/features.ts";
 import * as incidents from "../core/incidents.ts";
 import * as status from "../core/status.ts";
 import * as systems from "../core/systems.ts";
@@ -34,9 +36,26 @@ async function body(c: { req: { json: () => Promise<unknown> } }) {
   }
 }
 
+/** Which part of Patch a path belongs to, for parts an org can switch off. */
+const FEATURE_ROUTES: [RegExp, Feature][] = [
+  [/^\/vendors(\/|$)/, "vendors"],
+  [/^\/use-cases(\/|$)/, "use_cases"],
+  [/^\/artifacts(\/|$)/, "artifacts"],
+  [/^\/incidents(\/|$)/, "incidents"],
+  [/^\/ai(\/|$)/, "ai"],
+  [/^\/systems\/[^/]+\/ai(\/|$)/, "ai"],
+  [/^\/(import|export)\/vendors/, "vendors"],
+  [/^\/(import|export)\/ai-inventory/, "ai"],
+];
+
 /** REST API v1. Thin: parse the request, call core, return JSON. */
 export const api = new Hono<Env>()
   .use("*", requireOrg)
+  .use("*", async (c, next) => {
+    const path = c.req.path.replace(/^\/api\/v1/, "");
+    for (const [pattern, feature] of FEATURE_ROUTES) if (pattern.test(path)) await requireFeature(ctxOf(c), feature);
+    await next();
+  })
 
   .get("/me", async (c) => {
     const ctx = ctxOf(c);
@@ -45,6 +64,7 @@ export const api = new Hono<Env>()
       data: {
         orgId: ctx.orgId,
         org: await orgSummary(ctx),
+        features: await getFeatures(ctx),
         role: ctx.role,
         actor: ctx.actor,
         readOnly: !!ctx.readOnly,
@@ -54,6 +74,8 @@ export const api = new Hono<Env>()
       },
     });
   })
+  .get("/settings/features", async (c) => c.json({ data: await getFeatures(ctxOf(c)) }))
+  .put("/settings/features", async (c) => c.json({ data: await setFeatures(ctxOf(c), await body(c)) }))
   .get("/review", async (c) => c.json({ data: await listAwaitingReview(ctxOf(c)) }))
   .get("/search", async (c) => c.json({ data: await search(ctxOf(c), c.req.query("q") ?? "") }))
   .get("/activity", async (c) => {

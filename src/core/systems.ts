@@ -1,3 +1,4 @@
+import { featureOff, featureOn, getFeatures, requireFeature } from "./features.ts";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { artifacts, people, systemOwners, systems, teams, useCaseSystems, useCases, vendors } from "../db/schema.ts";
 import {
@@ -55,6 +56,11 @@ export async function listSystems(
     .from(useCaseSystems)
     .groupBy(useCaseSystems.systemId)
     .as("ucc");
+  // With Services off, services stay in the database but out of sight.
+  if (!(await featureOn(ctx, "services"))) {
+    if (opts.kind === "service") throw featureOff("services");
+    opts = { ...opts, kind: "system" };
+  }
   const rows = await ctx.db
     .select({ system: systems, artifactCount: artifactCount.n, useCaseCount: useCaseCount.n })
     .from(systems)
@@ -88,6 +94,8 @@ export async function getSystem(ctx: Ctx, id: string) {
     where: and(eq(systems.id, id), eq(systems.organizationId, ctx.orgId)),
   });
   if (!system) throw notFound("System");
+  const features = await getFeatures(ctx);
+  if (system.kind === "service" && !features.services) throw featureOff("services");
   const [owners, linkedUseCases, systemArtifacts, updates, statuses, incidents, vendor] = await Promise.all([
     ownersFor(ctx, [id]),
     ctx.db
@@ -130,19 +138,20 @@ export async function getSystem(ctx: Ctx, id: string) {
     effectiveStatusPageUrl: system.statusPageUrl ?? vendor?.statusPageUrl ?? null,
     currentStatus: statuses.get(id) ?? null,
     updates,
-    incidents,
+    incidents: features.incidents ? incidents : [],
     /** Admins and this system's owners can change it; only admins can delete it. */
     canEdit: await canEditSystem(ctx, id),
     canDelete: isAdmin(ctx),
     owners,
-    useCases: linkedUseCases.map((r) => r.useCase),
-    artifacts: systemArtifacts.map((r) => ({ ...r.artifact, ownerName: r.ownerName })),
+    useCases: features.use_cases ? linkedUseCases.map((r) => r.useCase) : [],
+    artifacts: features.artifacts ? systemArtifacts.map((r) => ({ ...r.artifact, ownerName: r.ownerName })) : [],
   };
 }
 
 export async function createSystem(ctx: Ctx, input: SystemInput) {
   requireAdmin(ctx, "Only admins can add systems");
   const data = systemInput.parse(input);
+  if (data.kind === "service") await requireFeature(ctx, "services");
   return ctx.db
     .transaction(async (tx) => {
       const vendor = await resolveVendor(tx, ctx, data);

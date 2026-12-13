@@ -3,6 +3,7 @@ import { artifacts, people, securityIncidents, systems, useCases, vendors } from
 import type { Ctx } from "./context.ts";
 import { textSearch } from "./util.ts";
 import { visibleIn } from "./review.ts";
+import { getFeatures } from "./features.ts";
 
 export type SearchHit = {
   type: "system" | "use_case" | "artifact" | "person" | "vendor" | "incident";
@@ -17,11 +18,18 @@ export type SearchHit = {
  */
 export async function search(ctx: Ctx, q: string, limit = 10): Promise<SearchHit[]> {
   if (!q.trim()) return [];
+  const on = await getFeatures(ctx);
   const [s, u, a, p, v, i] = await Promise.all([
     ctx.db
       .select({ id: systems.id, title: systems.name, subtitle: systems.vendor })
       .from(systems)
-      .where(and(eq(systems.organizationId, ctx.orgId), textSearch(q, systems.name, systems.vendor, systems.category, systems.description)))
+      .where(
+        and(
+          eq(systems.organizationId, ctx.orgId),
+          on.services ? undefined : eq(systems.kind, "system"),
+          textSearch(q, systems.name, systems.vendor, systems.category, systems.description),
+        ),
+      )
       .orderBy(asc(systems.name))
       .limit(limit),
     ctx.db
@@ -58,10 +66,10 @@ export async function search(ctx: Ctx, q: string, limit = 10): Promise<SearchHit
   ]);
   return [
     ...s.map((r) => ({ type: "system" as const, ...r })),
-    ...u.map((r) => ({ type: "use_case" as const, ...r })),
-    ...a.map((r) => ({ type: "artifact" as const, ...r })),
+    ...(on.use_cases ? u.map((r) => ({ type: "use_case" as const, ...r })) : []),
+    ...(on.artifacts ? a.map((r) => ({ type: "artifact" as const, ...r })) : []),
     ...p.map((r) => ({ type: "person" as const, ...r })),
-    ...v.map((r) => ({ type: "vendor" as const, ...r })),
-    ...i.map((r) => ({ type: "incident" as const, ...r })),
+    ...(on.vendors ? v.map((r) => ({ type: "vendor" as const, ...r })) : []),
+    ...(on.incidents ? i.map((r) => ({ type: "incident" as const, ...r })) : []),
   ];
 }

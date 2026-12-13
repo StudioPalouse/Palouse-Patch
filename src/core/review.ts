@@ -4,6 +4,7 @@ import type { ReviewStatus } from "../shared/domain.ts";
 import { isAdmin, ownedSystemIds, reviewerEmails } from "./authz.ts";
 import type { Ctx, Tx } from "./context.ts";
 import type { Notice } from "./notify.ts";
+import { getFeatures } from "./features.ts";
 
 /**
  * Review of use cases and artifacts submitted by people who can't approve
@@ -115,8 +116,9 @@ export async function listAwaitingReview(ctx: Ctx) {
     names.set(id, await submitterName(ctx.db, id));
   }
   const by = (id: string | null) => (id ? (names.get(id) ?? null) : null);
+  const on = await getFeatures(ctx);
   return {
-    useCases: pendingUseCases.map(({ submittedByUserId, ...r }) => ({ ...r, submittedBy: by(submittedByUserId) })),
-    artifacts: pendingArtifacts.map(({ submittedByUserId, ...r }) => ({ ...r, submittedBy: by(submittedByUserId) })),
+    useCases: on.use_cases ? pendingUseCases.map(({ submittedByUserId, ...r }) => ({ ...r, submittedBy: by(submittedByUserId) })) : [],
+    artifacts: on.artifacts ? pendingArtifacts.map(({ submittedByUserId, ...r }) => ({ ...r, submittedBy: by(submittedByUserId) })) : [],
   };
 }

@@ -14,6 +14,7 @@ export async function makeOrg(role: OrgRole = "owner"): Promise<Ctx> {
     .returning();
   const [o] = await db
     .insert(organization)
+    // The slug is the id, so tests can build org URLs from ctx.orgId.
     .values({ id: `org-${suffix}`, name: `Org ${n}`, slug: `org-${suffix}` })
     .returning();
   await db.insert(member).values({ id: `mem-${suffix}`, organizationId: o!.id, userId: u!.id, role });

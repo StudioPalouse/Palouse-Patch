@@ -570,6 +570,7 @@ export function SystemDetailPage() {
   const system = useQuery({ queryKey: ["system", id], queryFn: () => api.get<SystemDetail>(`/systems/${id}`) });
   const kind: SystemKind = system.data?.kind ?? "system";
   const del = useDelete(`/systems/${id}`, KIND_COPY[kind].base);
+  const on = useMe().data?.features;
 
   if (system.isPending) return <Loading />;
   if (system.error) return <ErrorBanner error={system.error} />;
@@ -623,7 +624,7 @@ export function SystemDetailPage() {
           <Card title="Details">
             <DetailList
               items={[
-                ["Vendor", s.vendorRecord && <TextLink to={`/vendors/${s.vendorRecord.id}`}>{s.vendorRecord.name}</TextLink>],
+                ["Vendor", s.vendorRecord && (on?.vendors ? <TextLink to={`/vendors/${s.vendorRecord.id}`}>{s.vendorRecord.name}</TextLink> : s.vendorRecord.name)],
                 ["Category", s.category],
                 ["Link", s.url && <ExternalLink href={s.url} />],
                 [
@@ -642,7 +643,8 @@ export function SystemDetailPage() {
           </Card>
           <StatusUpdatesCard key={s.currentStatus?.id ?? "none"} system={s} />
           <SystemIncidentsCard system={s} />
-          {!isService && <AiSystemCard systemId={id} />}
+          {!isService && on?.ai && <AiSystemCard systemId={id} />}
+          {on?.use_cases && (
           <Card title="Use cases" actions={<LinkButton to={`/use-cases/new?systemId=${id}`} variant="secondary">Add</LinkButton>}>
             {s.useCases.length === 0 ? (
               <p className="text-sm text-stone-500">No use cases linked yet. What is this system used for?</p>
@@ -657,7 +659,8 @@ export function SystemDetailPage() {
               </ul>
             )}
           </Card>
-          {(s.isPlatform || s.artifacts.length > 0) && (
+          )}
+          {on?.artifacts && (s.isPlatform || s.artifacts.length > 0) && (
             <Card title="Artifacts built here" actions={<LinkButton to={`/artifacts/new?systemId=${id}`} variant="secondary">Add</LinkButton>}>
               {s.artifacts.length === 0 ? (
                 <p className="text-sm text-stone-500">No artifacts yet. Register the flows, apps and forms built on {s.name}.</p>
@@ -683,7 +686,7 @@ export function SystemDetailPage() {
         <div className="space-y-6">
           <SupportCard key={`${s.supportKind}:${s.supportContact}:${s.supportTeamId}`} system={s} />
           <OwnersCard system={s} />
-          <VendorCard system={s} />
+          {on?.vendors && <VendorCard system={s} />}
           <Card title="Recent activity">
             <ActivityFeed entityType="system" entityId={id} limit={8} compact />
           </Card>

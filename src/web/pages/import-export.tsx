@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Badge, Button, Card, ErrorBanner, Field, Input, PageHeader, Reveal, Select } from "../components/ui.tsx";
-import { api } from "../lib/api.ts";
+import { Badge, Button, Card, ErrorBanner, Field, Input, Reveal, Select } from "../components/ui.tsx";
+import { api, apiHref } from "../lib/api.ts";
 import { useMe } from "./ai.tsx";
 
 type Dataset = "systems" | "people" | "vendors" | "ai-inventory";
@@ -52,25 +52,30 @@ const ACTION_TEXT: Record<ImportRow["action"], string> = { create: "New", update
 const ACTION_TONE: Record<ImportRow["action"], string> = { create: "approved", update: "pending", unchanged: "draft", error: "rejected" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function ImportExportPage() {
+/** The datasets for parts of Patch this org has on. */
+function useDatasets() {
+  const features = useMe().data?.features;
+  return DATASETS.filter((d) => (d.id === "vendors" ? features?.vendors !== false : d.id === "ai-inventory" ? features?.ai !== false : true));
+}
+
+/** Settings, Import and export. */
+export function ImportExportSection() {
   const isAdmin = !!useMe().data?.isAdmin;
+  const datasets = useDatasets();
   return (
     <>
-      <PageHeader
-        title="Import and export"
-        subtitle="Move your catalog in and out of Patch as CSV files, which open in Excel, Numbers and Google Sheets."
-      />
+      <p className="mb-4 text-sm text-stone-600">Move your catalog in and out of Patch as CSV files, which open in Excel, Numbers and Google Sheets.</p>
       <div className="space-y-6">
         <Card title="Export">
           <ul className="divide-y divide-stone-100">
-            {DATASETS.map((d) => (
+            {datasets.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                 <div>
                   <div className="text-sm font-medium text-stone-900">{d.title}</div>
                   <div className="text-sm text-stone-600">{d.about}</div>
                 </div>
                 <a
-                  href={`/api/v1/export/${d.id}.csv`}
+                  href={apiHref(`/export/${d.id}.csv`)}
                   download
                   className="inline-flex items-center gap-1.5 rounded-md border border-control-border bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
                 >
@@ -110,6 +115,7 @@ function ImportForm({ close }: { close: () => void }) {
   const [dataset, setDataset] = useState<Dataset>("systems");
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const datasets = useDatasets();
   const info = DATASETS.find((d) => d.id === dataset)!;
 
   const run = useMutation({
@@ -162,7 +168,7 @@ function ImportForm({ close }: { close: () => void }) {
               reset();
             }}
           >
-            {DATASETS.map((d) => (
+            {datasets.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.title}
               </option>
@@ -185,7 +191,7 @@ function ImportForm({ close }: { close: () => void }) {
       <div className="space-y-1 text-sm text-stone-600">
         <p>
           <span className="font-medium text-stone-800">Columns Patch reads:</span> {info.columns}. Only the first is required, and column order doesn't matter.{" "}
-          <a href={`/api/v1/export/${dataset}-template.csv`} download className="text-leaf-700 underline-offset-2 hover:underline">
+          <a href={apiHref(`/export/${dataset}-template.csv`)} download className="text-leaf-700 underline-offset-2 hover:underline">
             Download a template
           </a>
           , or export what's there now and edit it.

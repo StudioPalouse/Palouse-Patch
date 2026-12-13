@@ -1,3 +1,6 @@
+import { getFeatures } from "../core/features.ts";
+import { orgSummary } from "../core/org-slugs.ts";
+import type { Feature, Features } from "../shared/features.ts";
 import type { Context } from "hono";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -59,7 +62,6 @@ const WRITE_INSTRUCTIONS = `To ask for a new AI tool, an AI feature in an existi
 const READ_ONLY_INSTRUCTIONS = `This connection is read-only. If the user wants to request an AI tool, tell them to submit it in Patch or reconnect and allow changes.`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const link = (path: string) => `${config.baseUrl}${path}`;
 
 /** Drop fields an assistant never needs. */
 function slim<T extends Record<string, unknown>>(row: T) {
@@ -151,9 +153,28 @@ function supportOf(s: { name: string; supportKind: string | null; supportContact
 }
 const ref = (what: string) => z.string().min(1).describe(`The ${what}'s id or name`);
 
-export function createMcpServer(ctx: Ctx) {
+/** Tools that belong to a part of Patch an org can switch off. */
+const TOOL_FEATURES: Record<string, Feature> = {
+  get_vendor: "vendors",
+  list_incidents: "incidents",
+  list_use_cases: "use_cases",
+  find_artifacts: "artifacts",
+  list_ai_tools: "ai",
+  request_ai_tool: "ai",
+};
+
+export function createMcpServer(ctx: Ctx, { orgSlug, features }: { orgSlug: string; features: Features }) {
+  const link = (path: string) => `${config.baseUrl}/${orgSlug}${path}`;
   const instructions = [INSTRUCTIONS, ctx.readOnly ? READ_ONLY_INSTRUCTIONS : WRITE_INSTRUCTIONS].join("\n");
   const server = new McpServer({ name: "patch", version: "0.1.0" }, { instructions });
+  // Tools for parts the org switched off aren't offered.
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, ...rest: Parameters<typeof register> extends [string, ...infer R] ? R : never) => {
+    const tool = (register as (...a: unknown[]) => ReturnType<typeof register>)(name, ...rest);
+    const feature = TOOL_FEATURES[name];
+    if (feature && !features[feature]) tool.disable();
+    return tool;
+  }) as typeof server.registerTool;
 
   server.registerTool(
     "search",
@@ -434,7 +455,7 @@ export function createMcpServer(ctx: Ctx) {
 
   // Write tools are only offered to callers who may write: API tokens with
   // write scope and OAuth grants that include patch:write.
-  if (!ctx.readOnly) registerWriteTools(server, ctx);
+  if (!ctx.readOnly) registerWriteTools(server, ctx, link);
 
   return server;
 }
@@ -460,7 +481,7 @@ type RequestArgs = {
   trainsOnData?: (typeof TRAINING_ANSWERS)[number];
 } & Record<RiskQuestionKey, boolean>;
 
-function registerWriteTools(server: McpServer, ctx: Ctx) {
+function registerWriteTools(server: McpServer, ctx: Ctx, link: (path: string) => string) {
   server.registerTool(
     "request_ai_tool",
     {
@@ -523,7 +544,8 @@ const jsonRpcError = (status: number, message: string, headers: Record<string, s
 
 async function serve(req: Request, ctx: Ctx) {
   if (await isOrgSuspended(db, ctx.orgId)) return jsonRpcError(403, SUSPENDED_MESSAGE);
-  const server = createMcpServer(ctx);
+  const [org, features] = await Promise.all([orgSummary(ctx), getFeatures(ctx)]);
+  const server = createMcpServer(ctx, { orgSlug: org.slug, features });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   try {

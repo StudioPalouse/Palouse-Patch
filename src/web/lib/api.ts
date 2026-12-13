@@ -1,4 +1,5 @@
 import { currentOrgSlug } from "./org.ts";
+import type { Features } from "../../shared/features.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -42,6 +43,12 @@ export const api = {
   post: <T>(path: string, body: unknown) => request<T>("POST", path, body),
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   del: (path: string) => request<void>("DELETE", path),
+};
+
+/** A plain link into the API (a download), with the org it's for. */
+export const apiHref = (path: string) => {
+  const slug = currentOrgSlug();
+  return `/api/v1${path}${slug ? `${path.includes("?") ? "&" : "?"}org=${encodeURIComponent(slug)}` : ""}`;
 };
 
 export const qs = (params: Record<string, string | undefined>) => {
@@ -243,6 +250,8 @@ export type ApiToken = {
 export type Me = {
   orgId: string;
   org: { id: string; name: string; slug: string };
+  /** Parts of Patch this org has on. */
+  features: Features;
   role: string;
   actor: { userId: string; label: string };
   isCouncil: boolean;

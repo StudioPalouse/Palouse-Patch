@@ -1,3 +1,4 @@
+import { IfFeature } from "../components/feature.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { Badge, Button, Card, EmptyState, ErrorBanner, Field, Input, LinkButton, Loading, PageHeader, Row, Table, Td, TextLink, Textarea } from "../components/ui.tsx";
@@ -74,6 +75,7 @@ export function TeamDetailPage() {
             </ul>
           )}
         </Card>
+        <IfFeature feature="use_cases">
         <Card title="Use cases">
           {t.useCases.length === 0 ? (
             <p className="text-sm text-stone-500">No use cases yet.</p>
@@ -88,6 +90,7 @@ export function TeamDetailPage() {
             </ul>
           )}
         </Card>
+        </IfFeature>
       </div>
     </>
   );

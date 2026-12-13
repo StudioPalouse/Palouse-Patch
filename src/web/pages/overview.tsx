@@ -96,13 +96,14 @@ function Stat({ label, value, to }: { label: string; value: number | undefined; 
 
 export function OverviewPage() {
   const org = useMe();
+  const on = org.data?.features;
   const systems = useQuery({ queryKey: ["systems", "", ""], queryFn: () => api.get<System[]>("/systems") });
-  const useCases = useQuery({ queryKey: ["use-cases", "", ""], queryFn: () => api.get<UseCase[]>("/use-cases") });
-  const artifacts = useQuery({ queryKey: ["artifacts", "", ""], queryFn: () => api.get<Artifact[]>("/artifacts") });
+  const useCases = useQuery({ queryKey: ["use-cases", "", ""], queryFn: () => api.get<UseCase[]>("/use-cases"), enabled: !!on?.use_cases });
+  const artifacts = useQuery({ queryKey: ["artifacts", "", ""], queryFn: () => api.get<Artifact[]>("/artifacts"), enabled: !!on?.artifacts });
   const people = useQuery({ queryKey: ["people", ""], queryFn: () => api.get<Person[]>("/people") });
 
   const unowned = systems.data?.filter((s) => !s.owners?.length && s.lifecycle !== "retired") ?? [];
-  const orphanArtifacts = artifacts.data?.filter((a) => !a.ownerId && a.status !== "retired") ?? [];
+  const orphanArtifacts = (on?.artifacts ? artifacts.data : [])?.filter((a) => !a.ownerId && a.status !== "retired") ?? [];
   const isEmpty = systems.data?.length === 0;
   const isAdmin = !!useMe().data?.isAdmin;
 
@@ -115,8 +116,8 @@ export function OverviewPage() {
           <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-stone-700">
             <li>Add the systems your teams rely on most.</li>
             <li>Add the people who own them and assign business and technical owners.</li>
-            <li>Describe the use cases each system supports.</li>
-            <li>Register artifacts built on platforms like Power Automate, Appian or Nintex.</li>
+            {on?.use_cases && <li>Describe the use cases each system supports.</li>}
+            {on?.artifacts && <li>Register artifacts built on platforms like Power Automate, Appian or Nintex.</li>}
           </ol>
           <div className="mt-4">
             <LinkButton to="/systems/new">Add a system</LinkButton>
@@ -125,14 +126,14 @@ export function OverviewPage() {
       )}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Systems" value={systems.data?.length} to="/systems" />
-        <Stat label="Use cases" value={useCases.data?.length} to="/use-cases" />
-        <Stat label="Artifacts" value={artifacts.data?.length} to="/artifacts" />
+        {on?.use_cases && <Stat label="Use cases" value={useCases.data?.length} to="/use-cases" />}
+        {on?.artifacts && <Stat label="Artifacts" value={artifacts.data?.length} to="/artifacts" />}
         <Stat label="People" value={people.data?.length} to="/people" />
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <ActiveIssues systems={systems.data} />
-          <OpenIncidents />
+          {on?.incidents && <OpenIncidents />}
           <ReviewQueue />
           <Card title="Needs attention">
             {unowned.length === 0 && orphanArtifacts.length === 0 ? (
