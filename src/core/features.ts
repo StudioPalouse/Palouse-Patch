@@ -43,12 +43,13 @@ export async function setFeatures(ctx: Ctx, input: Partial<Features>) {
   const after = { ...before, ...Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)) } as Features;
   const off = FEATURE_KEYS.filter((k) => !after[k]);
   const changed = FEATURE_KEYS.filter((k) => before[k] !== after[k]);
-  if (!changed.length) return after;
   await ctx.db.transaction(async (tx) => {
+    // Saved even when nothing changed: the getting-started checklist counts it as choosing.
     await tx
       .insert(orgSettings)
       .values({ organizationId: ctx.orgId, disabledFeatures: off })
       .onConflictDoUpdate({ target: orgSettings.organizationId, set: { disabledFeatures: off, updatedAt: sql`now()` } });
+    if (!changed.length) return;
     const words = changed.map((k) => `${after[k] ? "turned on" : "turned off"} ${FEATURES.find((f) => f.key === k)!.label}`);
     await recordAudit(tx, ctx, {
       action: "update",

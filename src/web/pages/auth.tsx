@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useNewPassword } from "../components/new-password.tsx";
 import { Button, ErrorBanner, Field, Input } from "../components/ui.tsx";
 import { authClient, inOAuthFlow, oauthRedirect } from "../lib/auth.ts";
-import { openOrg } from "../lib/org.ts";
 import { isBlockedEmailDomain, WORK_EMAIL_MESSAGE } from "../../shared/email-domains.ts";
 
 /** Where to go after signing in or up: a same-site ?redirect=/path, else home. */
@@ -163,7 +162,8 @@ export function OnboardingPage() {
       return setError(error?.message ?? "Could not create organization");
     }
     await authClient.organization.setActive({ organizationId: data.id });
-    openOrg(data.slug);
+    // A new org starts with the setup steps.
+    window.location.assign(`/${data.slug}/setup`);
   }
 
   return (

@@ -12,6 +12,8 @@ import { search } from "../core/search.ts";
 import { isAdmin, ownedSystemIds } from "../core/authz.ts";
 import { listAwaitingReview } from "../core/review.ts";
 import { orgSummary } from "../core/org-slugs.ts";
+import { getCatalog } from "../core/catalog.ts";
+import { dismissGettingStarted, gettingStarted } from "../core/getting-started.ts";
 import { getFeatures, requireFeature, setFeatures } from "../core/features.ts";
 import type { Feature } from "../shared/features.ts";
 import * as incidents from "../core/incidents.ts";
@@ -74,6 +76,12 @@ export const api = new Hono<Env>()
       },
     });
   })
+  .get("/catalog", async (c) => c.json({ data: await getCatalog(ctxOf(c)) }))
+  .get("/getting-started", async (c) => c.json({ data: await gettingStarted(ctxOf(c)) }))
+  .post("/getting-started/dismiss", async (c) => {
+    await dismissGettingStarted(ctxOf(c));
+    return c.body(null, 204);
+  })
   .get("/settings/features", async (c) => c.json({ data: await getFeatures(ctxOf(c)) }))
   .put("/settings/features", async (c) => c.json({ data: await setFeatures(ctxOf(c), await body(c)) }))
   .get("/review", async (c) => c.json({ data: await listAwaitingReview(ctxOf(c)) }))
@@ -125,6 +133,11 @@ export const api = new Hono<Env>()
     }),
   )
   .post("/systems", async (c) => c.json({ data: await systems.createSystem(ctxOf(c), await body(c)) }, 201))
+  .post("/systems/bulk", async (c) => {
+    const b = await body(c);
+    if (!Array.isArray(b?.systems)) throw new AppError(400, "bad_request", "Send the systems to add as `systems`");
+    return c.json({ data: await systems.createSystems(ctxOf(c), b.systems) }, 201);
+  })
   .get("/systems/:id", async (c) => c.json({ data: await systems.getSystem(ctxOf(c), c.req.param("id")) }))
   .put("/systems/:id", async (c) =>
     c.json({ data: await systems.updateSystem(ctxOf(c), c.req.param("id"), await body(c)) }),

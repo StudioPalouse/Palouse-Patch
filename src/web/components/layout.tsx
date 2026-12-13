@@ -414,6 +414,14 @@ export function AppLayout() {
   }
   if (!me.data) return null;
   const orgName = me.data.org.name;
+  // First-run setup is a focused page, without the navigation.
+  if (path === "/setup" || path.startsWith("/setup/")) {
+    return (
+      <main id="main" ref={mainRef} tabIndex={-1} className="min-h-screen outline-none">
+        <Outlet />
+      </main>
+    );
+  }
 
   const awaitingCount = awaiting.data?.length ?? 0;
   const signOut = async () => {

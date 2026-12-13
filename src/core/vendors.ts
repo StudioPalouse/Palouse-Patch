@@ -1,3 +1,5 @@
+import { CATALOG_VENDORS } from "../shared/catalog.ts";
+import { matchVendor } from "../shared/vendor-match.ts";
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import { securityIncidents, systems, vendors } from "../db/schema.ts";
 import { vendorInput, type VendorInput } from "../shared/domain.ts";
@@ -132,17 +134,18 @@ export async function resolveVendor(
     return { vendorId: v.id, vendor: v.name };
   }
   if (!input.vendor) return { vendorId: null, vendor: null };
-  const [existing] = await tx
-    .select()
-    .from(vendors)
-    .where(and(eq(vendors.organizationId, ctx.orgId), eq(sql`lower(${vendors.name})`, input.vendor.toLowerCase())));
+  // "Microsoft Corporation" and "microsoft, inc." are the Microsoft already here.
+  const known = await tx.select({ id: vendors.id, name: vendors.name }).from(vendors).where(eq(vendors.organizationId, ctx.orgId));
+  const existing = matchVendor(input.vendor, known).exact;
   if (existing) return { vendorId: existing.id, vendor: existing.name };
   if (!allowCreate) {
     throw badRequest(`"${input.vendor}" isn't a vendor in Patch yet. Choose an existing vendor, or ask an admin to add it.`, {
       fields: { vendor: "Choose an existing vendor" },
     });
   }
-  const [created] = await tx.insert(vendors).values({ organizationId: ctx.orgId, name: input.vendor }).returning();
+  // A vendor from the catalog keeps the catalog's spelling ("microsoft" → Microsoft).
+  const name = matchVendor(input.vendor, CATALOG_VENDORS.map((n) => ({ name: n }))).exact?.name ?? input.vendor;
+  const [created] = await tx.insert(vendors).values({ organizationId: ctx.orgId, name }).returning();
   await recordAudit(tx, ctx, { action: "create", entityType: "vendor", entityId: created!.id, summary: `Added vendor "${created!.name}"` });
   return { vendorId: created!.id, vendor: created!.name };
 }

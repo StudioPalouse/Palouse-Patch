@@ -102,6 +102,9 @@ export type SystemDetail = System & {
   canEdit: boolean;
   canDelete: boolean;
 };
+export type CatalogSystem = { name: string; vendor: string; category: string; url: string; inPatch: boolean };
+export type CatalogVendor = { id: string | null; name: string; systemCount: number; own: boolean };
+export type Catalog = { categories: string[]; systems: CatalogSystem[]; vendors: CatalogVendor[] };
 export type Vendor = {
   id: string;
   name: string;

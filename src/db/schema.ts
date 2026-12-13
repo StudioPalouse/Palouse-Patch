@@ -885,5 +885,7 @@ export const orgSettings = pgTable("org_settings", {
     .references(() => organization.id, { onDelete: "cascade" }),
   /** Parts of Patch this org switched off (see FEATURES in src/shared/features.ts). Stored as what's off, so new parts start on. */
   disabledFeatures: text("disabled_features").array().notNull().default(sql`'{}'::text[]`),
+  /** When an admin hid the Overview's getting-started checklist. */
+  checklistDismissedAt: timestamp("checklist_dismissed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

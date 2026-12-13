@@ -3,6 +3,7 @@
 Patch is an open source, lightweight catalog of the systems your business runs on. Like a garden patch, it is where your organization's tools, owners and use cases live and grow.
 
 - **Systems**: every tool and application, with lifecycle, criticality and vendor
+- **Quick start**: a new organization is set up in three steps (choose what to use, pick systems from a catalog of about 270 popular ones, invite the team), and admins can add many systems at once from the same catalog later. Vendor names are suggested as you type and likely typos ("Microsft") are caught before they become a new vendor
 - **Getting help**: each system can say where to go when something breaks, either an email to the supporting team's help address or an external request form (Zendesk, ServiceNow, Jira Service Management...), behind a "Get help" button. Admins and the system's owners set it up
 - **Owners**: business owners, technical owners, admins and champions. Anyone can be named before they join Patch; each person shows whether they're in Patch, invited, or not yet, and is linked automatically when they join with the same email
 - **Use cases**: what the business actually uses each system for

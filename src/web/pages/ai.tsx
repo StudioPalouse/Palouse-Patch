@@ -1,3 +1,4 @@
+import { VendorPicker } from "../components/vendor-picker.tsx";
 import { Check } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -314,7 +315,7 @@ function AiRequestForm({ id, initial }: { id?: string; initial?: AiRequestDetail
             </Field>
             {v.kind === "new_tool" ? (
               <Field label="Vendor" error={f.fieldErrors.vendor}>
-                <Input {...text("vendor")} />
+                <VendorPicker value={String(f.values.vendor ?? "")} onChange={(v) => f.set("vendor", v)} canCreate placeholder="OpenAI" />
               </Field>
             ) : (
               <Field label={v.kind === "agent" ? "Platform it's built on" : "System it's part of"} error={f.fieldErrors.systemId}>
