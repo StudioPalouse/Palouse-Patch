@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { CatalogPicker, pickedSystems } from "../components/catalog-picker.tsx";
 import { Button, Card, ErrorBanner, Field, PageHeader, Select, Switch, Textarea, TextLink } from "../components/ui.tsx";
 import { useCatalog } from "../components/vendor-picker.tsx";
+import { useIntegrations } from "../components/identity-import.tsx";
 import { FEATURES, type Features } from "../../shared/features.ts";
 import { api, type CatalogSystem } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
@@ -79,6 +80,7 @@ export function SetupPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const catalog = useCatalog();
+  const integrations = useIntegrations();
   const [step, setStep] = useState(0);
   const [features, setFeatures] = useState<Features | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -173,6 +175,12 @@ export function SetupPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-stone-900">Add the systems your teams rely on</h1>
           <p className="mt-1 mb-6 text-sm text-stone-600">
             Tick the ones you use; vendor, category and link come with them. Have a spreadsheet instead? <TextLink to="/settings/import-export">Import a CSV</TextLink>.
+            {integrations.data?.available.some((a) => a.provider === "entra") && (
+              <>
+                {" "}
+                Use Microsoft Entra ID? <TextLink to="/settings/import-export">Find the apps your people sign in to</TextLink>.
+              </>
+            )}
           </p>
           <CatalogPicker selected={selected} onChange={setSelected} />
           <StickyFooter>

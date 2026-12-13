@@ -23,6 +23,7 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 | 2026-12 | Organization addresses (`/{slug}/`), an org switcher, and old links redirected into your current org |
 | 2026-12 | Settings in sections, with Import and export moved there; admins can turn parts of Patch off per organization |
 | 2026-12 | Onboarding: first-run setup, a catalog of popular systems and vendors to pick from, adding many systems at once, a getting-started checklist, and a vendor picker that catches typos |
+| 2026-12 | Import from Microsoft Entra ID: connect by admin consent, check for enterprise apps, add them as systems matched to the catalog |
 | 2026-12 | CSV import and export for systems and services, people, vendors and the AI inventory: preview each row before importing, all-or-nothing imports, blank cells never erase, owners and vendors added by name |
 
 ## Next
@@ -31,6 +32,8 @@ Where Patch is going and what's waiting. Add new ideas under **Investigate** wit
 2. **MCP write tools** as needs come up. `request_ai_tool` is done.
 
 ## Later
+
+- **Identity provider import, next steps:** Okta and Google Workspace on the same design; a nightly check that lists new apps for an admin (with the job queue planned for Licenses); sign-in counts per app (needs `AuditLog.Read.All`).
 
 - **Security incident feeds:** suggest incidents from public sources (CISA Known Exploited Vulnerabilities, vendor status and advisory RSS) matched to the org's vendors, for an admin to accept.
 - **Status update notifications:** let people follow a system or service and get an email when its owners post an update.

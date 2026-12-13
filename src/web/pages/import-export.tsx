@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, Card, ErrorBanner, Field, Input, Reveal, Select } from "../components/ui.tsx";
 import { api, apiHref } from "../lib/api.ts";
+import { OtherWaysCard } from "../components/identity-import.tsx";
 import { useMe } from "./ai.tsx";
 
 type Dataset = "systems" | "people" | "vendors" | "ai-inventory";
@@ -66,6 +67,7 @@ export function ImportExportSection() {
     <>
       <p className="mb-4 text-sm text-stone-600">Move your catalog in and out of Patch as CSV files, which open in Excel, Numbers and Google Sheets.</p>
       <div className="space-y-6">
+        {isAdmin && <OtherWaysCard />}
         <Card title="Export">
           <ul className="divide-y divide-stone-100">
             {datasets.map((d) => (

@@ -20,6 +20,13 @@ export const config = {
   isProduction: env.NODE_ENV === "production",
   /** Master admins who can always reach the admin center (comma-separated emails). More can be added there. */
   platformAdminEmails: (env.PATCH_PLATFORM_ADMINS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
+  /**
+   * Microsoft app used to read an org's Entra ID app list after its admin consents
+   * (multi-tenant, application permission Application.Read.All). Unset: the
+   * Entra ID import is hidden.
+   */
+  entraClientId: env.PATCH_ENTRA_CLIENT_ID || undefined,
+  entraClientSecret: env.PATCH_ENTRA_CLIENT_SECRET || undefined,
   /** Host that serves the admin center, e.g. admin.patch.example.com. Unset: the admin center is at /admin on any host (development). */
   adminHost: env.PATCH_ADMIN_HOST?.trim().toLowerCase() || undefined,
 };

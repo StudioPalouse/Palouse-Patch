@@ -31,6 +31,22 @@ Master admins manage every organization at https://admin.patch.palouse.ai: list 
 - Master admins need a verified email address, because sign-up is open and anyone could otherwise register an admin's address first. The admin center sends the verification link (through Resend).
 - A suspended organization's members, API tokens and MCP connections all get 403 "This organization is suspended".
 
+## Entra ID import
+
+Admins can connect their Microsoft tenant under Settings, Import and export, to list the enterprise apps people sign in to. Patch uses one Microsoft app for every org; each tenant's admin approves it once (admin consent). Patch stores only the tenant id.
+
+1. In the Microsoft Entra admin center (Palouse's own tenant), go to App registrations, New registration. Name it "Patch". For supported account types, choose **Accounts in any organizational directory (multitenant)**.
+2. Add the redirect URI `https://<your Patch host>/api/integrations/entra/callback`, platform **Web**.
+3. Under API permissions, add Microsoft Graph, **Application permissions**, `Application.Read.All`. Remove the default delegated `User.Read` (not needed).
+4. Under Certificates & secrets, create a client secret. Note when it expires.
+5. Set the app's **Application (client) ID** and the secret on the app:
+
+```bash
+fly secrets set PATCH_ENTRA_CLIENT_ID=... PATCH_ENTRA_CLIENT_SECRET=...
+```
+
+Rotate the secret before it expires. If it lapses, "Check for apps" tells admins Microsoft refused the sign-in; nothing else breaks. To revoke access, a customer removes "Patch" from Enterprise applications in their tenant; disconnecting in Patch only forgets the tenant.
+
 ## Sign-up policy
 
 `PATCH_REQUIRE_WORK_EMAIL=true` (in `fly.toml`) refuses sign-ups from personal email providers; the list lives in `src/shared/email-domains.ts` and covers subdomains. Add more with `PATCH_BLOCKED_EMAIL_DOMAINS=example.com,other.net` (`fly secrets set` or `[env]`). Anyone with a pending, unexpired invitation can sign up from any address, so admins can still bring in contractors on personal email. `PATCH_ALLOW_SIGNUP=false` closes sign-ups entirely.

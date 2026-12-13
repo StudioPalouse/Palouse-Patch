@@ -9,6 +9,8 @@ import { db, sql } from "../db/client.ts";
 import { organization } from "../db/schema.ts";
 import { AppError } from "../core/errors.ts";
 import { api } from "./api.ts";
+import { integrationCallbacks } from "./integrations.ts";
+import { configureEntra } from "../core/identity.ts";
 import { admin, isAdminHost } from "./admin.ts";
 import { auth, mcpOAuthEnabled } from "./auth.ts";
 import { config } from "./config.ts";
@@ -23,6 +25,8 @@ export function createApp() {
   const app = new Hono();
 
   // Core services raise notifications (AI council reviews); deliver them by email.
+  configureEntra(config.entraClientId && config.entraClientSecret ? { clientId: config.entraClientId, clientSecret: config.entraClientSecret } : undefined);
+
   setNotifier(async ({ path, orgId, ...n }) => {
     const [org] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, orgId));
     await sendMail(actionEmail({ ...n, url: `${config.baseUrl}${org ? `/${org.slug}` : ""}${path}` }));
@@ -56,6 +60,7 @@ export function createApp() {
   app.get("/.well-known/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
   app.route("/api/v1", api);
   app.route("/api/admin", admin);
+  app.route("/api/integrations", integrationCallbacks);
   app.all("/mcp", handleMcp);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
 
