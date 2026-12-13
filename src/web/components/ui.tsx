@@ -252,16 +252,19 @@ export function Badge({ value, children }: { value?: string; children?: ReactNod
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ title, subtitle, actions, icon }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; icon?: ReactNode }) {
   // Each page names the browser tab, which is also what screen readers announce on navigation.
   useEffect(() => {
     if (typeof title === "string") document.title = `${title} · Patch`;
   }, [title]);
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900">{title}</h1>
-        {subtitle && <div className="mt-1 text-sm text-stone-500">{subtitle}</div>}
+      <div className="flex min-w-0 items-center gap-4">
+        {icon}
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900">{title}</h1>
+          {subtitle && <div className="mt-1 text-sm text-stone-500">{subtitle}</div>}
+        </div>
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>

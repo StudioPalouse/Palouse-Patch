@@ -27,6 +27,8 @@ export const config = {
    */
   entraClientId: env.PATCH_ENTRA_CLIENT_ID || undefined,
   entraClientSecret: env.PATCH_ENTRA_CLIENT_SECRET || undefined,
+  /** Fetch site icons for systems' logos. Turn off on installs without internet access. */
+  siteIcons: bool(env.PATCH_SITE_ICONS, true),
   /** Host that serves the admin center, e.g. admin.patch.example.com. Unset: the admin center is at /admin on any host (development). */
   adminHost: env.PATCH_ADMIN_HOST?.trim().toLowerCase() || undefined,
 };

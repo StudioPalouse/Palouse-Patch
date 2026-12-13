@@ -1,6 +1,6 @@
 import { featureOff, featureOn, getFeatures, requireFeature } from "./features.ts";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import { artifacts, people, systemOwners, systems, teams, useCaseSystems, useCases, vendors } from "../db/schema.ts";
+import { artifacts, people, systemOwners, systems, teams, useCaseSystems, useCases, vendors, systemLogos } from "../db/schema.ts";
 import {
   label,
   systemInput,
@@ -142,6 +142,7 @@ export async function getSystem(ctx: Ctx, id: string) {
     /** Admins and this system's owners can change it; only admins can delete it. */
     canEdit: await canEditSystem(ctx, id),
     canDelete: isAdmin(ctx),
+    hasUploadedLogo: !!(await ctx.db.select({ id: systemLogos.systemId }).from(systemLogos).where(eq(systemLogos.systemId, id)))[0],
     owners,
     useCases: features.use_cases ? linkedUseCases.map((r) => r.useCase) : [],
     artifacts: features.artifacts ? systemArtifacts.map((r) => ({ ...r.artifact, ownerName: r.ownerName })) : [],

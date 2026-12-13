@@ -90,6 +90,7 @@ export type System = {
   useCaseCount?: number;
 };
 export type SystemDetail = System & {
+  hasUploadedLogo: boolean;
   owners: Owner[];
   useCases: UseCase[];
   artifacts: Artifact[];
