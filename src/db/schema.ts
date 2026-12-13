@@ -889,3 +889,23 @@ export const orgSettings = pgTable("org_settings", {
   checklistDismissedAt: timestamp("checklist_dismissed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * An identity provider an org connected to find the apps its people sign in
+ * to. Read-only: Patch keeps the tenant, never a secret (it uses its own app's
+ * credentials, which the tenant's admin consented to).
+ */
+export const identityConnections = pgTable(
+  "identity_connections",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    tenantId: text("tenant_id").notNull(),
+    connectedByUserId: text("connected_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.provider] })],
+);

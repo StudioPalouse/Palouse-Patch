@@ -9,10 +9,12 @@ import { listAudit } from "../core/audit.ts";
 import * as members from "../core/members.ts";
 import * as people from "../core/people.ts";
 import { search } from "../core/search.ts";
-import { isAdmin, ownedSystemIds } from "../core/authz.ts";
+import { isAdmin, ownedSystemIds, requireAdmin } from "../core/authz.ts";
 import { listAwaitingReview } from "../core/review.ts";
 import { orgSummary } from "../core/org-slugs.ts";
 import { getCatalog } from "../core/catalog.ts";
+import * as identity from "../core/identity.ts";
+import { entraConsent } from "./integrations.ts";
 import { dismissGettingStarted, gettingStarted } from "../core/getting-started.ts";
 import { getFeatures, requireFeature, setFeatures } from "../core/features.ts";
 import type { Feature } from "../shared/features.ts";
@@ -77,6 +79,23 @@ export const api = new Hono<Env>()
     });
   })
   .get("/catalog", async (c) => c.json({ data: await getCatalog(ctxOf(c)) }))
+  .get("/integrations", async (c) => c.json({ data: await identity.listConnections(ctxOf(c)) }))
+  .post("/integrations/entra/connect", async (c) => {
+    const ctx = ctxOf(c);
+    requireAdmin(ctx, "Only admins can connect an identity provider");
+    return c.json({ data: { url: entraConsent(ctx.orgId, ctx.actor.userId) } });
+  })
+  .get("/integrations/:provider/apps", async (c) => {
+    const provider = c.req.param("provider");
+    if (!identity.isProvider(provider)) throw new AppError(404, "not_found", "Not found");
+    return c.json({ data: await identity.discoverApps(ctxOf(c), provider) });
+  })
+  .delete("/integrations/:provider", async (c) => {
+    const provider = c.req.param("provider");
+    if (!identity.isProvider(provider)) throw new AppError(404, "not_found", "Not found");
+    await identity.disconnect(ctxOf(c), provider);
+    return c.body(null, 204);
+  })
   .get("/getting-started", async (c) => c.json({ data: await gettingStarted(ctxOf(c)) }))
   .post("/getting-started/dismiss", async (c) => {
     await dismissGettingStarted(ctxOf(c));

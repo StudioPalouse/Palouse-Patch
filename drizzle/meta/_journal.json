@@ -78,6 +78,13 @@
       "when": 1797177274155,
       "tag": "0010_getting_started",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797178166979,
+      "tag": "0011_identity_connections",
+      "breakpoints": true
     }
   ]
 }
