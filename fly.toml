@@ -13,6 +13,8 @@ primary_region = "sjc"
   MAIL_FROM = "Patch <patch@palouse.ai>"
   PATCH_AUTO_MIGRATE = "true"
   PATCH_REQUIRE_WORK_EMAIL = "true"
+  # Set by Fly's proxy on every request, so sign-in rate limits count per visitor.
+  PATCH_CLIENT_IP_HEADER = "fly-client-ip"
   # The admin center; master admins come from the PATCH_PLATFORM_ADMINS secret.
   PATCH_ADMIN_HOST = "admin.patch.palouse.ai"
 

@@ -29,6 +29,12 @@ export const config = {
   entraClientSecret: env.PATCH_ENTRA_CLIENT_SECRET || undefined,
   /** Fetch site icons for systems' logos. Turn off on installs without internet access. */
   siteIcons: bool(env.PATCH_SITE_ICONS, true),
+  /**
+   * Header that holds the visitor's IP, for sign-in rate limits, e.g. fly-client-ip.
+   * Only set one that your proxy always overwrites: otherwise visitors can fake it.
+   * Unset: x-forwarded-for, used only when it holds a single address.
+   */
+  clientIpHeader: env.PATCH_CLIENT_IP_HEADER?.trim().toLowerCase() || undefined,
   /** Host that serves the admin center, e.g. admin.patch.example.com. Unset: the admin center is at /admin on any host (development). */
   adminHost: env.PATCH_ADMIN_HOST?.trim().toLowerCase() || undefined,
 };
