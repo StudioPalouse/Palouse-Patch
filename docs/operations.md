@@ -33,11 +33,12 @@ Master admins manage every organization at https://admin.patch.palouse.ai: list 
 
 ## Entra ID import
 
-Admins can connect their Microsoft tenant under Settings, Import and export, to list the enterprise apps people sign in to. Patch uses one Microsoft app for every org; each tenant's admin approves it once (admin consent). Patch stores only the tenant id.
+Admins can connect their Microsoft tenant under Settings, Import and export, to list the enterprise apps people sign in to. Patch uses one Microsoft app for every org; each tenant's admin approves it once (admin consent), then signs in so Patch can confirm they administer that tenant. Patch stores only the tenant id.
 
 1. In the Microsoft Entra admin center (Palouse's own tenant), go to App registrations, New registration. Name it "Patch". For supported account types, choose **Accounts in any organizational directory (multitenant)**.
 2. Add the redirect URI `https://<your Patch host>/api/integrations/entra/callback`, platform **Web**.
 3. Under API permissions, add Microsoft Graph, **Application permissions**, `Application.Read.All`. Remove the default delegated `User.Read` (not needed).
+   In the app's **Manifest**, set `"groupMembershipClaims": "DirectoryRole"`. After consent Patch has the admin sign in to the tenant and reads their directory roles from that sign-in; without this setting every connection is refused.
 4. Under Certificates & secrets, create a client secret. Note when it expires.
 5. Set the app's **Application (client) ID** and the secret on the app:
 

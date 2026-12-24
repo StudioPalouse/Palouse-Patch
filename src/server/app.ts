@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,12 +15,16 @@ import { configureEntra } from "../core/identity.ts";
 import { setIconFetcher } from "../core/site-icons.ts";
 import { safeGet } from "./safe-fetch.ts";
 import { admin, isAdminHost } from "./admin.ts";
-import { auth, mcpOAuthEnabled } from "./auth.ts";
+import { auth, authRequest, mcpOAuthEnabled } from "./auth.ts";
 import { config } from "./config.ts";
+import { pageCsp, sameOriginWrites } from "./security.ts";
 import { handleMcp } from "./mcp.ts";
 import { oauthProviderOpenIdConfigMetadata } from "@better-auth/oauth-provider";
 import { setNotifier } from "../core/notify.ts";
 import { actionEmail, sendMail } from "./mail.ts";
+
+/** Room for the largest CSV import (2 million characters) once it is encoded as JSON. */
+const MAX_BODY = 10 * 1024 * 1024;
 
 const webRoot = fileURLToPath(new URL("../../dist/web", import.meta.url));
 
@@ -37,6 +42,9 @@ export function createApp() {
   });
 
   app.use("*", secureHeaders());
+  app.use("*", bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: { code: "too_large", message: "That request is too large" } }, 413) }));
+  app.use("/api/v1/*", sameOriginWrites);
+  app.use("/api/admin/*", sameOriginWrites);
 
   app.get("/healthz", async (c) => {
     await sql`select 1`;
@@ -44,7 +52,7 @@ export function createApp() {
   });
 
   app.get("/api/config", (c) => c.json({ allowSignup: config.allowSignup, mailEnabled: !!config.resendApiKey, requireWorkEmail: config.requireWorkEmail, adminHost: config.adminHost ?? null }));
-  app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+  app.on(["GET", "POST"], "/api/auth/*", (c) => authRequest.run(c.req.raw.headers, () => auth.handler(c.req.raw)));
   // OAuth discovery for MCP clients. Better Auth serves the protected resource
   // metadata (/.well-known/oauth-protected-resource[/mcp]) and the
   // authorization server metadata at its path-inserted URL
@@ -71,6 +79,11 @@ export function createApp() {
   // Single page app: static assets, then index.html for client-side routes.
   if (existsSync(webRoot)) {
     const indexHtml = readFileSync(`${webRoot}/index.html`, "utf8");
+    const csp = pageCsp(indexHtml);
+    app.use("*", async (c, next) => {
+      await next();
+      if (c.res.headers.get("content-type")?.startsWith("text/html")) c.header("content-security-policy", csp);
+    });
     // The admin host opens on the admin center.
     app.get("/", async (c, next) => {
       if (config.adminHost && isAdminHost(c.req.header("host"))) return c.redirect("/admin");
