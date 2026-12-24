@@ -56,6 +56,7 @@ Open http://localhost:3000, create an account and name your organization. To sto
 | `PATCH_ALLOW_SIGNUP` | `true` | Allow new accounts |
 | `PATCH_AUTO_MIGRATE` | `true` | Apply database migrations on startup |
 | `PATCH_ENTRA_CLIENT_ID`, `PATCH_ENTRA_CLIENT_SECRET` | | Your Microsoft app, so admins can find the apps their people sign in to with Entra ID (see [Entra ID import](docs/operations.md#entra-id-import)). Unset: hidden |
+| `PATCH_CLIENT_IP_HEADER` | | Header your proxy puts the visitor's IP in (e.g. `x-real-ip`), so sign-in rate limits count per visitor. Only set one the proxy always overwrites. Unset: `x-forwarded-for`, if it holds a single address |
 | `PATCH_SITE_ICONS` | `true` | Fetch site icons for logos. Set `false` on installs without internet access (initials are shown instead) |
 | `PORT` | `3000` (`8080` in the image) | HTTP port |
 

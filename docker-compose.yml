@@ -26,6 +26,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET (openssl rand -base64 32)}
       PATCH_BASE_URL: ${PATCH_BASE_URL:-http://localhost:3000}
       PATCH_ALLOW_SIGNUP: ${PATCH_ALLOW_SIGNUP:-true}
+      PATCH_CLIENT_IP_HEADER: ${PATCH_CLIENT_IP_HEADER:-}
     ports:
       - "3000:8080"
 

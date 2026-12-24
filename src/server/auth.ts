@@ -120,6 +120,8 @@ export const auth = betterAuth({
   disabledPaths: ["/token"],
   // The admin center signs in on its own host (PATCH_ADMIN_HOST).
   trustedOrigins: config.adminHost ? [`https://${config.adminHost}`] : [],
+  // Rate limits count per visitor IP. Without one, everybody shares a single limit.
+  advanced: config.clientIpHeader ? { ipAddress: { ipAddressHeaders: [config.clientIpHeader] } } : {},
   // Only the admin center asks for verification (master admins need a verified address).
   emailVerification: {
     sendVerificationEmail: async ({ user, url }) => {
