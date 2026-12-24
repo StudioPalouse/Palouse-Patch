@@ -41,6 +41,61 @@ export function entraConsentUrl(redirectUri: string, state: string) {
   return `https://login.microsoftonline.com/organizations/adminconsent?${q}`;
 }
 
+/**
+ * After consent, the admin signs in to the tenant they named. The `tenant` in
+ * Microsoft's consent redirect is only a query parameter anyone can edit, so it
+ * can't be trusted by itself: without this step an admin of one org could type
+ * in another customer's tenant and read its app list.
+ */
+export function entraSignInUrl(tenantId: string, redirectUri: string, state: string, nonce: string) {
+  if (!entra) throw new AppError(404, "not_configured", "Microsoft Entra ID isn't set up on this Patch install");
+  if (!TENANT.test(tenantId)) throw badRequest("That doesn't look like a Microsoft tenant id");
+  const q = new URLSearchParams({ client_id: entra.clientId, response_type: "code", response_mode: "query", scope: "openid", redirect_uri: redirectUri, state, nonce });
+  return `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?${q}`;
+}
+
+/** Directory roles that can approve application permissions: Global Administrator and Privileged Role Administrator. */
+const CONSENT_ROLES = new Set(["62e90394-69f5-4237-9190-012177145e10", "e8611ab8-c189-46e8-94e1-60213ab1f814"]);
+
+/**
+ * Exchange the sign-in code and confirm it was one of that tenant's admins (a
+ * guest or an ordinary user of the tenant isn't enough). The id token comes
+ * straight from Microsoft over TLS, so its claims can be read without checking
+ * the signature (OpenID Connect Core 3.1.3.7).
+ */
+export async function verifyEntraAdmin(input: { tenantId: string; code: string; redirectUri: string; nonce: string }) {
+  if (!entra) throw new AppError(404, "not_configured", "Microsoft Entra ID isn't set up on this Patch install");
+  const refused = () => new AppError(403, "tenant_not_verified", "Microsoft couldn't confirm that you administer this tenant.");
+  if (!TENANT.test(input.tenantId)) throw refused();
+  const res = await http(`https://login.microsoftonline.com/${input.tenantId}/oauth2/v2.0/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: entra.clientId,
+      client_secret: entra.clientSecret,
+      grant_type: "authorization_code",
+      code: input.code,
+      redirect_uri: input.redirectUri,
+      scope: "openid",
+    }),
+  });
+  if (!res.ok) throw refused();
+  let claims: { aud?: unknown; tid?: unknown; nonce?: unknown; exp?: unknown; wids?: unknown };
+  try {
+    const { id_token } = (await res.json()) as { id_token: string };
+    claims = JSON.parse(Buffer.from(id_token.split(".")[1]!, "base64url").toString());
+  } catch {
+    throw refused();
+  }
+  const sameTenant = typeof claims.tid === "string" && claims.tid.toLowerCase() === input.tenantId.toLowerCase();
+  const current = typeof claims.exp === "number" && claims.exp * 1000 > Date.now();
+  if (!sameTenant || !current || claims.aud !== entra.clientId || claims.nonce !== input.nonce) throw refused();
+  const roles = Array.isArray(claims.wids) ? claims.wids : [];
+  if (!roles.some((r) => CONSENT_ROLES.has(String(r).toLowerCase()))) {
+    throw new AppError(403, "not_tenant_admin", "Sign in as a Global Administrator or Privileged Role Administrator of this tenant to connect it.");
+  }
+}
+
 export async function listConnections(ctx: Ctx) {
   const rows = await ctx.db.select().from(identityConnections).where(eq(identityConnections.organizationId, ctx.orgId));
   return {

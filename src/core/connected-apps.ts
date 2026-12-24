@@ -1,6 +1,7 @@
 import { and, desc, eq, max } from "drizzle-orm";
 import type { DB } from "../db/client.ts";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../db/schema.ts";
+import { recordAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { forbidden, notFound } from "./errors.ts";
 
@@ -84,6 +85,14 @@ export async function disconnectApp(ctx: Ctx, consentId: string) {
       and(eq(table.clientId, consent.clientId), eq(table.userId, ctx.actor.userId), eq(table.referenceId, ctx.orgId));
     await tx.delete(oauthAccessToken).where(owned(oauthAccessToken));
     await tx.delete(oauthRefreshToken).where(owned(oauthRefreshToken));
+    const [client] = await tx.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, consent.clientId));
+    await recordAudit(tx, ctx, {
+      action: "delete",
+      entityType: "connected_app",
+      entityId: consentId,
+      summary: `Disconnected ${client?.name || "an app"}`,
+      changes: { clientId: consent.clientId },
+    });
   });
 }
 

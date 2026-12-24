@@ -3,6 +3,7 @@ import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import type { DB } from "../db/client.ts";
 import { apiTokens, member, oauthClient, user } from "../db/schema.ts";
 import { apiTokenInput } from "../shared/domain.ts";
+import { recordAudit } from "./audit.ts";
 import { OAUTH_READ_ONLY_MESSAGE, readOnlyDb, type Ctx, type OrgRole } from "./context.ts";
 import { notFound } from "./errors.ts";
 
@@ -16,19 +17,29 @@ export async function createApiToken(ctx: Ctx, input: { name: string; scope?: "r
   const data = apiTokenInput.parse(input);
   const secret = PREFIX + randomBytes(24).toString("base64url");
   const expiresAt = data.expiresInDays ? new Date(Date.now() + data.expiresInDays * 86_400_000) : null;
-  const [row] = await ctx.db
-    .insert(apiTokens)
-    .values({
-      organizationId: ctx.orgId,
-      userId: ctx.actor.userId,
-      name: data.name,
-      scope: data.scope,
-      prefix: secret.slice(0, PREFIX.length + 6),
-      tokenHash: hash(secret),
-      expiresAt,
-    })
-    .returning();
-  const { tokenHash, ...safe } = row!;
+  const row = await ctx.db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(apiTokens)
+      .values({
+        organizationId: ctx.orgId,
+        userId: ctx.actor.userId,
+        name: data.name,
+        scope: data.scope,
+        prefix: secret.slice(0, PREFIX.length + 6),
+        tokenHash: hash(secret),
+        expiresAt,
+      })
+      .returning();
+    await recordAudit(tx, ctx, {
+      action: "create",
+      entityType: "api_token",
+      entityId: created!.id,
+      summary: `Created API token "${data.name}" (${data.scope === "write" ? "read and write" : "read-only"})`,
+      changes: { scope: data.scope, expiresAt },
+    });
+    return created!;
+  });
+  const { tokenHash, ...safe } = row;
   return { ...safe, token: secret };
 }
 
@@ -50,19 +61,22 @@ export async function listApiTokens(ctx: Ctx) {
 }
 
 export async function revokeApiToken(ctx: Ctx, id: string) {
-  const [row] = await ctx.db
-    .update(apiTokens)
-    .set({ revokedAt: new Date() })
-    .where(
-      and(
-        eq(apiTokens.id, id),
-        eq(apiTokens.organizationId, ctx.orgId),
-        eq(apiTokens.userId, ctx.actor.userId),
-        isNull(apiTokens.revokedAt),
-      ),
-    )
-    .returning({ id: apiTokens.id });
-  if (!row) throw notFound("Token");
+  await ctx.db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(apiTokens)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(apiTokens.id, id),
+          eq(apiTokens.organizationId, ctx.orgId),
+          eq(apiTokens.userId, ctx.actor.userId),
+          isNull(apiTokens.revokedAt),
+        ),
+      )
+      .returning({ id: apiTokens.id, name: apiTokens.name });
+    if (!row) throw notFound("Token");
+    await recordAudit(tx, ctx, { action: "delete", entityType: "api_token", entityId: id, summary: `Revoked API token "${row.name}"` });
+  });
 }
 
 /**
