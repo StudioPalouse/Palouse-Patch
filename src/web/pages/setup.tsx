@@ -32,7 +32,7 @@ function useAddSystems(onDone: () => void) {
 /** A bar along the bottom of the page for a picker's main action. */
 function StickyFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-stone-200 bg-soil-50/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+    <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-stone-200 bg-soil-50 px-4 py-3 sm:-mx-6 sm:px-6">
       {children}
     </div>
   );

@@ -449,7 +449,7 @@ function StatusBanner({ system }: { system: SystemDetail }) {
       <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
         <Activity size={16} strokeWidth={1.75} aria-hidden />
         {label(st.status)}
-        <span className="font-normal opacity-80">
+        <span className="font-normal">
           · posted {timeAgo(st.createdAt)} by {st.authorLabel}
         </span>
       </div>

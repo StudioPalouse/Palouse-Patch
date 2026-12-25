@@ -15,7 +15,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 function SectionTitle({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="mt-6 mb-2 flex min-h-8 items-center justify-between gap-3">
-      <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{title}</h3>
+      <h3 className="text-xs font-semibold text-stone-500">{title}</h3>
       {children && <div className="flex items-center gap-3">{children}</div>}
     </div>
   );
@@ -277,7 +277,7 @@ export function AiSystemCard({ systemId }: { systemId: string }) {
               <div key={u.id} className="group relative flex-1" style={{ height: "100%" }}>
                 <div className="absolute bottom-0 w-full rounded-t bg-stone-200" style={{ height: `${((u.licensedSeats ?? u.activeUsers) / maxUsers) * 100}%` }} />
                 <div className="absolute bottom-0 w-full rounded-t bg-leaf-600" style={{ height: `${(u.activeUsers / maxUsers) * 100}%` }} />
-                <div className="pointer-events-none absolute -top-7 left-1/2 hidden -translate-x-1/2 rounded bg-stone-900 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-soil-50 group-hover:block">
+                <div className="pointer-events-none absolute -top-7 left-1/2 hidden -translate-x-1/2 rounded-sm bg-stone-900 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-soil-50 group-hover:block">
                   {u.recordedOn}: {u.activeUsers}
                   {u.licensedSeats ? ` / ${u.licensedSeats}` : ""}
                 </div>
@@ -382,7 +382,7 @@ function RequestList({ requests }: { requests: AiDetails["requests"] }) {
   if (requests.length === 0) return null;
   return (
     <>
-      <h3 className="mt-6 mb-2 text-xs font-semibold tracking-wide text-stone-500 uppercase">AI requests</h3>
+      <h3 className="mt-6 mb-2 text-xs font-semibold text-stone-500">AI requests</h3>
       <ul className="space-y-1 text-sm">
         {requests.map((r) => (
           <li key={r.id} className="flex items-center justify-between gap-2">
@@ -431,7 +431,7 @@ function StageForm({ initial, onSave, onCancel, saving, submitLabel }: { initial
         <legend className="mb-1.5 text-sm font-medium text-stone-700">Reviewers</legend>
         <div className="max-h-40 space-y-1 overflow-auto rounded-md border border-stone-200 bg-white p-2">
           {org.data?.members.map((m) => (
-            <label key={m.userId} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-stone-50">
+            <label key={m.userId} className="flex items-center gap-2 rounded-sm px-2 py-1 text-sm hover:bg-stone-50">
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-leaf-700"

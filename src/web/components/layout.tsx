@@ -114,15 +114,15 @@ function NavLink({ item, rail, badge, onNavigate }: { item: NavItem; rail: boole
       title={rail ? (badge ? `${item.label} (${badge} waiting for your review)` : item.label) : undefined}
       aria-label={rail ? (badge ? `${item.label}, ${badge} waiting for your review` : item.label) : undefined}
       className={`relative flex items-center gap-3 rounded-md py-2 text-sm font-medium text-stone-600 hover:bg-white/70 hover:text-stone-900 ${rail ? "justify-center px-0" : "px-3"}`}
-      activeProps={{ className: "bg-white text-leaf-800! shadow-xs" }}
+      activeProps={{ className: "bg-night-raised! text-stone-900! [&>svg]:text-wheat" }}
     >
       <Icon className="h-4.5 w-4.5 shrink-0" strokeWidth={1.75} aria-hidden />
       {!rail && <span className="flex-1 truncate">{item.label}</span>}
       {!!badge &&
         (rail ? (
-          <span className="absolute top-1 right-2 h-2 w-2 rounded-full bg-accent ring-2 ring-soil-100" aria-hidden />
+          <span className="absolute top-1 right-2 h-2 w-2 rounded-full bg-accent ring-2 ring-night" aria-hidden />
         ) : (
-          <span className="rounded-full bg-accent px-1.5 text-xs text-on-accent tabular-nums" title="Waiting for your review">
+          <span className="rounded-md bg-accent px-1.5 text-xs text-on-accent tabular-nums" title="Waiting for your review">
             {badge}
             <span className="sr-only"> waiting for your review</span>
           </span>
@@ -179,7 +179,7 @@ function Sidebar({
         )}
         {!rail && (
           <div className="min-w-0 flex-1">
-            <div className="text-lg leading-tight font-semibold text-leaf-800">Patch</div>
+            <div className="text-lg leading-tight font-semibold text-stone-900">Patch</div>
             <OrgMenu orgName={orgName} />
           </div>
         )}
@@ -195,7 +195,7 @@ function Sidebar({
           </button>
         )}
         {onClose && (
-          <button type="button" className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800" onClick={onClose} aria-label="Close menu">
+          <button type="button" className="rounded-md p-1.5 text-stone-500 hover:bg-white/70 hover:text-stone-800" onClick={onClose} aria-label="Close menu">
             <X className="h-5 w-5" aria-hidden />
           </button>
         )}
@@ -214,7 +214,7 @@ function Sidebar({
                 ) : (
                   <button
                     type="button"
-                    className="group flex w-full items-center justify-between rounded px-3 py-1 text-xs font-semibold tracking-wide text-stone-500 uppercase hover:text-stone-600"
+                    className="group flex w-full items-center justify-between rounded-sm px-3 py-1 text-xs font-semibold text-stone-500 hover:text-stone-600"
                     aria-expanded={open}
                     onClick={() => setClosed(open ? [...closed, group.id] : closed.filter((id) => id !== group.id))}
                   >
@@ -441,14 +441,14 @@ export function AppLayout() {
         Skip to content
       </a>
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 border-r border-stone-200 bg-soil-100 transition-[width] duration-200 lg:block ${rail ? "w-16" : "w-60"}`}
+        className={`sticky top-0 hidden h-screen night shrink-0 border-r transition-[width] duration-200 lg:block ${rail ? "w-16" : "w-60"}`}
       >
         <Sidebar rail={rail} orgName={orgName} features={me.data.features} awaiting={awaitingCount} onToggleRail={() => setRail(!rail)} />
       </aside>
       {menuOpen && (
         <div ref={drawerRef} className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" onClick={() => setMenuOpen(false)} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-stone-200 bg-soil-100 shadow-xl">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} aria-hidden />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] night border-r">
             <Sidebar
               rail={false}
               orgName={orgName}
@@ -484,7 +484,7 @@ export function AppLayout() {
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-stone-200 bg-soil-50/90 px-4 py-3 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-stone-200 bg-soil-50 px-4 py-3 sm:px-6">
           <button
             ref={menuButtonRef}
             type="button"
@@ -552,14 +552,14 @@ function OrgMenu({ orgName }: { orgName?: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         title="Switch organization"
-        className="-ml-1 flex max-w-full items-center gap-1 rounded px-1 text-xs text-stone-500 hover:bg-white/70 hover:text-stone-800"
+        className="-ml-1 flex max-w-full items-center gap-1 rounded-sm px-1 text-xs text-stone-500 hover:bg-white/70 hover:text-stone-800"
       >
         <span className="truncate">{orgName}</span>
         <ChevronsUpDown className="h-3 w-3 shrink-0" aria-hidden />
       </button>
       {open && (
         <div role="menu" aria-label="Organizations" className="absolute top-full left-0 z-30 mt-1 w-60 rounded-md border border-stone-200 bg-white py-1 shadow-lg">
-          <div className="px-3 pt-1 pb-1.5 text-xs font-semibold tracking-wide text-stone-500 uppercase">Your organizations</div>
+          <div className="px-3 pt-1 pb-1.5 text-xs font-semibold text-stone-500">Your organizations</div>
           {orgs.data?.map((o) => (
             <button
               key={o.id}

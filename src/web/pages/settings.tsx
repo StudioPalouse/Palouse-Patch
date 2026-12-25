@@ -97,7 +97,7 @@ function TokensCard() {
       {created && (
         <div className="mb-4 rounded-md border border-leaf-200 bg-leaf-50 p-3 text-sm">
           <div className="font-medium text-leaf-800">Copy your new token now. It will not be shown again.</div>
-          <code className="mt-2 block break-all rounded bg-white px-2 py-1 text-xs">{created}</code>
+          <code className="mt-2 block break-all rounded-sm bg-white px-2 py-1 text-xs">{created}</code>
         </div>
       )}
       {active.length > 0 && (
@@ -547,7 +547,7 @@ export function SettingsPage() {
         <nav aria-label="Settings" className="mb-6 shrink-0 lg:mb-0 lg:w-48">
           {groups.map((g) => (
             <div key={g.title} className="mb-4 last:mb-0">
-              <div className="mb-1 px-3 text-xs font-semibold tracking-wide text-stone-500 uppercase">{g.title}</div>
+              <div className="mb-1 px-3 text-xs font-semibold text-stone-500">{g.title}</div>
               <ul className="flex flex-wrap gap-0.5 lg:block lg:space-y-0.5">
                 {g.sections.map((s) => (
                   <li key={s.id}>

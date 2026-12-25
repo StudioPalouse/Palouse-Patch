@@ -171,7 +171,7 @@ export function OAuthConsentPage() {
       </p>
 
       <div className="mt-5 space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">It will be able to</p>
+        <p className="text-xs font-semibold text-stone-500">It will be able to</p>
         <ul className="space-y-1.5 text-sm text-stone-700">
           {shown.map((s) => (
             <li key={s} className="flex gap-2">

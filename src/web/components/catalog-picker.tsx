@@ -44,16 +44,16 @@ export function CatalogPicker({ selected, onChange }: { selected: Set<string>; o
             type="button"
             aria-pressed={category === c}
             onClick={() => setCategory(c)}
-            className={`rounded-full border px-2.5 py-1 text-xs font-medium ${category === c ? "border-leaf-600 bg-leaf-50 text-leaf-800" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
+            className={`rounded-md border px-2.5 py-1 text-xs font-medium ${category === c ? "border-leaf-600 bg-leaf-50 text-leaf-800" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
           >
-            {c ?? "All"} <span className="text-stone-400 tabular-nums">{c ? counts.get(c) : all.length}</span>
+            {c ?? "All"} <span className="text-stone-500 tabular-nums">{c ? counts.get(c) : all.length}</span>
           </button>
         ))}
       </div>
       {shown.length === 0 ? (
         <p className="py-6 text-center text-sm text-stone-500">Nothing in the catalog matches. You can still add it by hand.</p>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((s) => {
             const on = selected.has(s.name);
             return (
@@ -68,7 +68,7 @@ export function CatalogPicker({ selected, onChange }: { selected: Set<string>; o
                   </span>
                   <input type="checkbox" className="peer sr-only" checked={on} disabled={s.inPatch} onChange={() => toggle(s)} />
                   <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-leaf-300 ${on ? "border-leaf-600 bg-accent text-on-accent" : "border-control-border bg-white"}`}
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border peer-focus-visible:ring-2 peer-focus-visible:ring-leaf-300 ${on ? "border-leaf-600 bg-accent text-on-accent" : "border-control-border bg-white"}`}
                     aria-hidden
                   >
                     {(on || s.inPatch) && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
