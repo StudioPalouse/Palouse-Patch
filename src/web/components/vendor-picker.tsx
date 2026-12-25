@@ -65,7 +65,7 @@ export function VendorPicker({
   const group = (title: string, items: CatalogVendor[], offset: number) =>
     items.length > 0 && (
       <li role="presentation">
-        <div className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-stone-500 uppercase">{title}</div>
+        <div className="px-3 pt-2 pb-1 text-xs font-semibold text-stone-500">{title}</div>
         <ul role="group" aria-label={title}>
           {items.map((v, i) => (
             <li

@@ -105,7 +105,7 @@ export function LinkButton({ to, children, variant = "primary" }: { to: string; 
 }
 
 const fieldClass =
-  "block w-full rounded-md border border-control-border bg-white px-3 py-2 text-sm shadow-xs placeholder:text-placeholder focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none";
+  "block w-full rounded-md border border-control-border bg-white px-3 py-2 text-sm placeholder:text-placeholder focus:border-leaf-500 focus:ring-2 focus:ring-leaf-200 focus:outline-none";
 
 export const Input = (props: ComponentProps<"input">) => <input {...props} className={cx(fieldClass, props.className)} />;
 export const Textarea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
@@ -240,13 +240,13 @@ const ACCESS_TONE = { member: "bg-leaf-100 text-leaf-800", invited: "bg-sky-100 
 export function AccessBadge({ access }: { access?: keyof typeof ACCESS_TEXT }) {
   if (!access) return null;
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", ACCESS_TONE[access])}>{ACCESS_TEXT[access]}</span>
+    <span className={cx("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap", ACCESS_TONE[access])}>{ACCESS_TEXT[access]}</span>
   );
 }
 
 export function Badge({ value, children }: { value?: string; children?: ReactNode }) {
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", (value && badgeTone[value]) || "bg-stone-100 text-stone-700")}>
+    <span className={cx("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium", (value && badgeTone[value]) || "bg-stone-100 text-stone-700")}>
       {children ?? (value ? label(value) : null)}
     </span>
   );
@@ -262,7 +262,7 @@ export function PageHeader({ title, subtitle, actions, icon }: { title: ReactNod
       <div className="flex min-w-0 items-center gap-4">
         {icon}
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900">{title}</h1>
+          <h1 className="text-[1.75rem] leading-[2.125rem] font-semibold tracking-tight text-stone-900">{title}</h1>
           {subtitle && <div className="mt-1 text-sm text-stone-500">{subtitle}</div>}
         </div>
       </div>
@@ -302,7 +302,7 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
         <thead className="bg-stone-50">
           <tr>
             {head.map((h) => (
-              <th key={h} scope="col" className="px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase">
+              <th key={h} scope="col" className="px-4 py-2.5 text-left text-xs font-semibold text-stone-500">
                 {h}
               </th>
             ))}
@@ -345,7 +345,7 @@ export function DetailList({ items }: { items: [string, ReactNode][] }) {
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-6 gap-y-4">
       {items.map(([k, v]) => (
         <div key={k} className="min-w-0">
-          <dt className="text-xs font-medium tracking-wide text-stone-500 uppercase">{k}</dt>
+          <dt className="text-xs font-medium text-stone-500">{k}</dt>
           <dd className="mt-1 text-sm break-words text-stone-800">{v ?? <span className="text-stone-500">Not set</span>}</dd>
         </div>
       ))}

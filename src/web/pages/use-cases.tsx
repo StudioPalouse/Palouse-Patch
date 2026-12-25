@@ -123,13 +123,13 @@ export function UseCaseDetailPage() {
             <DetailList items={[["Team", u.teamId ? <TextLink to={`/teams/${u.teamId}`}>{u.teamName}</TextLink> : null], ["Status", label(u.status)]]} />
             {u.description && (
               <div className="mt-5">
-                <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">Description</div>
+                <div className="text-xs font-medium text-stone-500">Description</div>
                 <p className="mt-1 text-sm whitespace-pre-wrap text-stone-700">{u.description}</p>
               </div>
             )}
             {u.businessValue && (
               <div className="mt-5">
-                <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">Business value</div>
+                <div className="text-xs font-medium text-stone-500">Business value</div>
                 <p className="mt-1 text-sm whitespace-pre-wrap text-stone-700">{u.businessValue}</p>
               </div>
             )}
@@ -187,7 +187,7 @@ function CheckList<T extends { id: string }>({
   return (
     <div className="max-h-56 space-y-1 overflow-auto rounded-md border border-stone-200 p-2">
       {items.map((item) => (
-        <label key={item.id} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-stone-50">
+        <label key={item.id} className="flex items-center gap-2 rounded-sm px-2 py-1 text-sm hover:bg-stone-50">
           <input
             type="checkbox"
             className="h-4 w-4 accent-leaf-700"

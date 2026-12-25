@@ -88,7 +88,7 @@ function Stat({ label, value, to }: { label: string; value: number | undefined; 
   return (
     <TextLink to={to}>
       <div className="rounded-lg border border-stone-200 bg-white p-4 transition hover:border-leaf-500">
-        <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">{label}</div>
+        <div className="text-xs font-medium text-stone-500">{label}</div>
         <div className="mt-1 text-3xl font-semibold text-stone-900 tabular-nums">{value ?? "–"}</div>
       </div>
     </TextLink>

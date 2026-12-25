@@ -2,26 +2,78 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * The look Patch shares with Palouse. The reasons are in docs/design.md.
+ * stone: neutrals with a little green. leaf: field green. soil: the ground.
+ */
 @theme {
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-leaf-50: #f3f7ec;
-  --color-leaf-100: #e3edd2;
-  --color-leaf-200: #cfe3a8;
-  --color-leaf-500: #5b8a3c;
-  --color-leaf-600: #4a7531;
-  --color-leaf-700: #3f6b2a;
-  --color-leaf-800: #2f5020;
-  --color-leaf-900: #24401a;
-  --color-soil-50: #faf8f3;
-  --color-soil-100: #f4efe1;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Nothing is smaller than 13px. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  /* 2px for controls and tags, 4px for cards and tables. */
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
+
+  --color-stone-50: #f7f8f5;
+  --color-stone-100: #eceeea;
+  --color-stone-200: #d6dad4;
+  --color-stone-300: #bcc3bb;
+  --color-stone-400: #858e87;
+  --color-stone-500: #555e58;
+  --color-stone-600: #47504a;
+  --color-stone-700: #363e39;
+  --color-stone-800: #212823;
+  --color-stone-900: #111613;
+
+  --color-leaf-50: #eef6f1;
+  --color-leaf-100: #dcefe5;
+  --color-leaf-200: #b5d6c5;
+  --color-leaf-300: #8fbfa7;
+  --color-leaf-500: #3f7d5f;
+  --color-leaf-600: #2b684b;
+  --color-leaf-700: #1c5c41;
+  --color-leaf-800: #1c4a35;
+  --color-leaf-900: #143828;
+  --color-soil-50: #f5f6f3;
+  --color-soil-100: #eceeea;
   /* Filled primary controls, kept separate from leaf text so both read well in dark mode. */
-  --color-accent: #3f6b2a;
-  --color-accent-hover: #2f5020;
+  --color-accent: #1c4a35;
+  --color-accent-hover: #143828;
   --color-on-accent: #ffffff;
   /* Borders that mark a control's edge (fields, secondary buttons, checkboxes) need 3:1 against the surface. */
-  --color-control-border: #8a847e;
+  --color-control-border: #7d867f;
   /* Placeholder text: 4.5:1 on white. */
-  --color-placeholder: #78716c;
+  --color-placeholder: #666f69;
+
+  /* The dark sidebar, in both themes. Wheat marks where you are, and is never a button. */
+  --color-night: #0c130f;
+  --color-night-raised: #24382d;
+  --color-night-line: #2a3630;
+  --color-wheat: #e0b04f;
+
+  /* Status colors, the same as Palouse's. */
+  --color-red-50: #fdf3f4;
+  --color-red-100: #fbe6e8;
+  --color-red-200: #efbfc5;
+  --color-red-600: #b91c36;
+  --color-red-700: #a3152c;
+  --color-red-800: #a3152c;
+  --color-orange-100: #fdeadd;
+  --color-orange-800: #8f3a08;
+  --color-amber-50: #fcf7e6;
+  --color-amber-100: #f9efcf;
+  --color-amber-200: #e6d49b;
+  --color-amber-700: #6e4f00;
+  --color-amber-800: #6e4f00;
+  --color-amber-900: #573e00;
+  --color-sky-50: #f2f7fc;
+  --color-sky-100: #e5eef8;
+  --color-sky-200: #bcd1e8;
+  --color-sky-500: #3f78b3;
+  --color-sky-800: #24507f;
 }
 
 /*
@@ -29,65 +81,71 @@
  * surfaces (white, soil, stone-50..300) go dark, text shades (stone-400..900,
  * *-700/800) go light, and badge tints (*-50/100) become muted fills.
  * The class is set on <html> before first paint by the script in index.html.
+ * The sidebar is always dark, so .night takes the same palette in light mode.
  */
-html.dark {
+html.dark,
+.night {
   color-scheme: dark;
-  --color-white: #23211f;
-  --color-soil-50: #151413;
-  --color-soil-100: #181716;
+  --color-white: #151e19;
+  --color-soil-50: #0c130f;
+  --color-soil-100: #101813;
 
-  --color-stone-50: #2a2826;
-  --color-stone-100: #312e2b;
-  --color-stone-200: #3a3734;
-  --color-stone-300: #4a4642;
-  --color-stone-400: #847d77;
-  --color-stone-500: #a39c96;
-  --color-stone-600: #bab4ae;
-  --color-stone-700: #d3cec9;
-  --color-stone-800: #e6e2de;
-  --color-stone-900: #f4f2ef;
+  --color-stone-50: #1b2620;
+  --color-stone-100: #222e27;
+  --color-stone-200: #2a3630;
+  --color-stone-300: #3c4a42;
+  --color-stone-400: #7d8c83;
+  --color-stone-500: #9caaa1;
+  --color-stone-600: #b4c0b9;
+  --color-stone-700: #cdd6d0;
+  --color-stone-800: #e0e6e2;
+  --color-stone-900: #eef2ef;
 
-  --color-leaf-50: #1e2818;
-  --color-leaf-100: #263620;
-  --color-leaf-200: #3b5530;
-  --color-leaf-500: #7fb15c;
-  --color-leaf-600: #6a9c48;
-  --color-leaf-700: #9ccb7a;
-  --color-leaf-800: #b6dc99;
-  --color-leaf-900: #cfeab9;
-  --color-accent: #4c8034;
-  /* Hover darkens, as in light mode, so white text keeps 4.5:1. */
-  --color-accent-hover: #43742e;
-  --color-control-border: #77706a;
-  --color-placeholder: #968f89;
+  --color-leaf-50: #14261d;
+  --color-leaf-100: #14352a;
+  --color-leaf-200: #2c5644;
+  --color-leaf-300: #457a62;
+  --color-leaf-500: #64a586;
+  --color-leaf-600: #7fc2a0;
+  --color-leaf-700: #8fcdae;
+  --color-leaf-800: #a3d8bd;
+  --color-leaf-900: #c3e6d4;
+  --color-accent: #7fc2a0;
+  --color-accent-hover: #97d0b3;
+  --color-on-accent: #0c130f;
+  --color-control-border: #6f7f76;
+  --color-placeholder: #93a199;
 
-  --color-amber-50: #2b2416;
-  --color-amber-100: #3a2e14;
+  --color-amber-50: #251e0d;
+  --color-amber-100: #382c0d;
   --color-amber-200: #5a4519;
   --color-amber-700: #f0c060;
   --color-amber-800: #f5cf7d;
   --color-amber-900: #f9dfa3;
 
-  --color-red-50: #2e1b1a;
-  --color-red-100: #3f201e;
-  --color-red-200: #6a2e2a;
-  --color-red-600: #e5675c;
-  --color-red-700: #f08a80;
-  --color-red-800: #f5a59d;
+  --color-red-50: #2b1618;
+  --color-red-100: #401a1e;
+  --color-red-200: #6a2e33;
+  --color-red-600: #ee7a80;
+  --color-red-700: #f2939a;
+  --color-red-800: #f5a5ab;
 
-  --color-orange-100: #3d2617;
+  --color-orange-100: #3d2112;
   --color-orange-800: #f7b27e;
-  --color-sky-50: #14232d;
-  --color-sky-100: #172d3b;
+  --color-sky-50: #13212f;
+  --color-sky-100: #172d42;
   --color-sky-200: #28495e;
-  --color-sky-500: #4aa8dc;
-  --color-sky-800: #8fcdf0;
+  --color-sky-500: #5b9bd6;
+  --color-sky-800: #9cc6ee;
   --color-violet-100: #2a2140;
   --color-violet-800: #c6b3f5;
 }
 
 body {
   @apply bg-soil-50 text-stone-800 antialiased;
+}
+.night {
+  @apply border-night-line bg-night text-stone-800;
 }
 
 /* One visible keyboard focus style for links, buttons and other controls (fields use their own border and ring). */
@@ -108,11 +166,11 @@ body {
 /* Our own dropdown arrow, inset like the text, instead of the browser's flush-right one. */
 .select-chevron {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2378716c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23555e58' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   background-size: 1rem 1rem;
 }
 html.dark .select-chevron {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a39c96' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239caaa1' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 }

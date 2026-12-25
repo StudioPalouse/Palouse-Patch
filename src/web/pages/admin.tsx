@@ -216,7 +216,7 @@ export function AdminOrgsPage() {
               <Td className="text-stone-600 tabular-nums">{o.systems}</Td>
               <Td className="text-stone-600 tabular-nums">{o.useCases}</Td>
               <Td className="text-stone-600 tabular-nums">{o.aiRequests}</Td>
-              <Td className="text-stone-600">{o.lastActivityAt ? timeAgo(o.lastActivityAt) : <span className="text-stone-400">None</span>}</Td>
+              <Td className="text-stone-600">{o.lastActivityAt ? timeAgo(o.lastActivityAt) : <span className="text-stone-500">None</span>}</Td>
               <Td className="text-stone-600">{date(o.createdAt)}</Td>
               <Td>
                 <StatusBadge suspendedAt={o.suspendedAt} />
@@ -457,7 +457,7 @@ function MembersCard({ org, onChange }: { org: OrgDetail; onChange: () => void }
       </ul>
       {org.invitations.length > 0 && (
         <div className="mb-4">
-          <div className="mb-1 text-xs font-medium tracking-wide text-stone-500 uppercase">Pending invitations</div>
+          <div className="mb-1 text-xs font-medium text-stone-500">Pending invitations</div>
           <ul className="text-sm text-stone-600">
             {org.invitations.map((i) => (
               <li key={i.id}>
@@ -540,7 +540,7 @@ function CatalogCard({ orgId }: { orgId: string }) {
 function CatalogList({ title, rows }: { title: string; rows: [string, string, string | undefined][] }) {
   return (
     <section>
-      <h3 className="mb-1 text-xs font-medium tracking-wide text-stone-500 uppercase">
+      <h3 className="mb-1 text-xs font-medium text-stone-500">
         {title} ({rows.length})
       </h3>
       {rows.length === 0 ? (

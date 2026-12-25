@@ -5,7 +5,7 @@ const TONES = ["bg-leaf-100 text-leaf-800", "bg-amber-100 text-amber-800", "bg-s
 const tone = (name: string) => TONES[[...name].reduce((h, c) => h + c.charCodeAt(0), 0) % TONES.length];
 
 const SIZES = {
-  sm: "h-5 w-5 text-[10px] rounded",
+  sm: "h-5 w-5 text-[10px] rounded-sm",
   md: "h-9 w-9 text-sm rounded-md",
   lg: "h-12 w-12 text-lg rounded-lg",
 } as const;

@@ -45,7 +45,7 @@ const riskTone: Record<string, string> = {
 };
 
 export function RiskBadge({ tier }: { tier: string }) {
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${riskTone[tier] ?? "bg-stone-100"}`}>{label(tier)} risk</span>;
+  return <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${riskTone[tier] ?? "bg-stone-100"}`}>{label(tier)} risk</span>;
 }
 
 export function AdoptionBar({ rate }: { rate: number | null }) {
@@ -65,7 +65,7 @@ export { useMe } from "../lib/org.ts";
 function Stat({ label: text, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
     <div className="rounded-lg border border-stone-200 bg-white p-4">
-      <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">{text}</div>
+      <div className="text-xs font-medium text-stone-500">{text}</div>
       <div className="mt-1 text-3xl font-semibold text-stone-900 tabular-nums">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-stone-500">{hint}</div>}
     </div>
@@ -204,7 +204,7 @@ export function AiRequestsPage() {
               key={key}
               aria-pressed={filter === key}
               onClick={() => setFilter(key)}
-              className={`rounded px-3 py-1.5 ${filter === key ? "bg-accent text-on-accent" : "text-stone-600 hover:bg-stone-100"}`}
+              className={`rounded-sm px-3 py-1.5 ${filter === key ? "bg-stone-900 text-soil-50" : "text-stone-600 hover:bg-stone-100"}`}
             >
               {text}
             </button>
@@ -548,12 +548,12 @@ export function AiRequestDetailPage() {
             />
             <div className="mt-5 space-y-4 text-sm">
               <div>
-                <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">Business case</div>
+                <div className="text-xs font-medium text-stone-500">Business case</div>
                 <p className="mt-1 whitespace-pre-wrap text-stone-800">{r.businessCase}</p>
               </div>
               {r.dataDescription && (
                 <div>
-                  <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">Data it will see</div>
+                  <div className="text-xs font-medium text-stone-500">Data it will see</div>
                   <p className="mt-1 whitespace-pre-wrap text-stone-800">{r.dataDescription}</p>
                 </div>
               )}
